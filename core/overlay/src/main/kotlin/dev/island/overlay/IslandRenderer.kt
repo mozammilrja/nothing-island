@@ -266,7 +266,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
      */
     private fun expanded(extra: Float): RectF {
         val w = expandedWidth()
-        return RectF(cx - w / 2, top, cx + w / 2, top + h0 + dp(extra))
+        val cardTop = if (state.landscape) top else max(top, dp(EXPANDED_TOP_GAP))
+        return RectF(cx - w / 2, cardTop, cx + w / 2, top + h0 + dp(extra))
     }
 
     private fun compactSide(a: IslandActivity?): Float = maxOf(pillSide, when (a?.type) {
@@ -287,11 +288,11 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
                 val lines = subtitleLines(a, s, expandedWidth() - 2 * padX)
                 BODY_GAP + 18f + LINE * lines + DESCENT + actions + BOTTOM
             }
-            ActivityType.MEDIA -> BODY_GAP + 60f + (if (config.showProgress && (a.media?.durationMs ?: 0) > 0) 58f else 30f) + 34f
-            ActivityType.INCOMING_CALL -> BODY_GAP + 56f + 18f
-            ActivityType.ONGOING_CALL -> BODY_GAP + 54f + 18f
-            in CLOCK_TYPES -> BODY_GAP + 53f + (if (a.chrono?.totalMs != null && a.type != ActivityType.TIMER_DONE) 17f else 0f) + 18f
-            ActivityType.NAVIGATION -> BODY_GAP + 2f + NAV_ARROW + (if (hasActions(a, s)) actions + 2f else 0f) + 18f
+            ActivityType.MEDIA -> BODY_GAP + 60f + (if (config.showProgress && (a.media?.durationMs ?: 0) > 0) 58f else 30f) + 38f
+            ActivityType.INCOMING_CALL -> BODY_GAP + 56f + BOTTOM + 2f
+            ActivityType.ONGOING_CALL -> BODY_GAP + 54f + BOTTOM + 2f
+            in CLOCK_TYPES -> BODY_GAP + 53f + (if (a.chrono?.totalMs != null && a.type != ActivityType.TIMER_DONE) 17f else 0f) + BOTTOM + 2f
+            ActivityType.NAVIGATION -> BODY_GAP + 2f + NAV_ARROW + (if (hasActions(a, s)) actions + 2f else 0f) + BOTTOM + 2f
             else -> BODY_GAP + 18f + (if (safeSubtitle(a, s).isNotBlank()) LINE else 0f) + DESCENT +
                 (if (a.progress != null) 13f else 0f) + actions + BOTTOM
         }
@@ -629,7 +630,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
 
     /** Screen width minus the user's margin (not scaled by the size setting, so it still covers the status icons). */
     private fun expandedWidth(): Float {
-        val m = config.expandedMarginDp * d
+        val m = max(config.expandedMarginDp.toFloat(), MIN_SIDE_GAP) * d
         return min(geometry.screenW - 2 * m, 480f * d)
     }
 
@@ -1191,18 +1192,21 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         private const val TINT_RED = 0xFFFF6961.toInt()
         private val CLOCK_TYPES = setOf(ActivityType.TIMER, ActivityType.STOPWATCH, ActivityType.TIMER_DONE, ActivityType.COUNTDOWN, ActivityType.RECORDING)
         /** Shared layout grid, in dp. */
-        private const val PAD = 20f
+        private const val PAD = 24f
         /** Corner radius of every expanded card, in dp. */
         const val EXPANDED_RADIUS = 28f
+        /** Gap above an expanded card and the smallest gap at its sides, in dp. */
+        private const val EXPANDED_TOP_GAP = 10f
+        private const val MIN_SIDE_GAP = 16f
         private const val NAV_ARROW = 48f
         /** Smallest gap between the screen's top edge and the island, in dp. */
         private const val MIN_TOP_GAP = 6f
-        private const val BODY_GAP = 6f
-        private const val BOTTOM = 16f
-        private const val LINE = 21f
+        private const val BODY_GAP = 10f
+        private const val BOTTOM = 20f
+        private const val LINE = 23f
         private const val DESCENT = 6f
-        private const val ROW_GAP = 12f
-        private const val BUTTON_H = 42f
+        private const val ROW_GAP = 16f
+        private const val BUTTON_H = 44f
         private const val STACK_ROW = 52f
         /** Glyphs for well-known action ids, so round buttons can show an icon. */
         private val ACTION_GLYPHS = mapOf(

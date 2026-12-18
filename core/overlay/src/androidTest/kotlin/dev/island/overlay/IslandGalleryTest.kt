@@ -274,11 +274,12 @@ class IslandGalleryTest {
                 val bmp = Bitmap.createBitmap(vw, h, Bitmap.Config.ARGB_8888)
                 val c = Canvas(bmp)
                 c.drawColor(BG)
-                v.draw(c)
-                val issues = check(bmp, v.shapeBounds(), geometry, shot.state)
-                // Status bar reference drawn after the checks: clock on the left, icons on the right.
+                // Status bar reference drawn under the island (clock left, icons right), as on the phone:
+                // an expanded card covers it instead of having the text printed on top of the card.
                 val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 40f }
                 if (!shot.state.landscape) { c.drawText("9:41", 60f, 78f, p); c.drawText("▂▄▆ 84%", 860f, 78f, p) }
+                v.draw(c)
+                val issues = check(bmp, v.shapeBounds(), geometry, shot.state)
                 val dir = File(root, shot.category).apply { mkdirs() }
                 File(dir, "${shot.name}.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 bmp.recycle()
