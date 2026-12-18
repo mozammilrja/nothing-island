@@ -130,7 +130,7 @@ class IslandRuntime @Inject constructor(
         s.launch {
             settingsRepo.settings.collect { set ->
                 _settings.value = set
-                o.setSettings(engineSettings(set))
+                o.setSettings(set.toEngineSettings())
             }
         }
         telecom.notificationShowsCall = { notifications.hasCallNotification() }
@@ -269,28 +269,4 @@ class IslandRuntime @Inject constructor(
             glyph = Glyph.UNLOCK, accent = IslandActivity.GREEN, timeoutMs = 1200, origin = IslandActivity.Origin.NATIVE,
         )
     )
-
-    companion object {
-        fun engineSettings(s: IslandSettings): EngineSettings {
-            val off = buildSet {
-                if (!s.notificationsEnabled) add(ActivityType.NOTIFICATION)
-                if (!s.musicEnabled) add(ActivityType.MEDIA)
-                if (!s.callsEnabled) addAll(listOf(ActivityType.INCOMING_CALL, ActivityType.ONGOING_CALL, ActivityType.MISSED_CALL))
-                if (!s.missedCalls) add(ActivityType.MISSED_CALL)
-                if (!s.navigationEnabled) add(ActivityType.NAVIGATION)
-                if (!s.bluetoothEnabled) add(ActivityType.BLUETOOTH)
-            }
-            return EngineSettings(
-                enabled = s.enabled,
-                idleVisible = s.idleVisible,
-                priorityOrder = PriorityOrder.parse(s.priorityOrder),
-                disabledTypes = off,
-                redactOnLockScreen = s.redactOnLockScreen,
-                privacyMode = s.privacyMode,
-                showOnLockScreen = s.showOnLockScreen,
-                alertsOverFullscreen = s.alertsOverFullscreen,
-                expandedTimeoutMs = s.expandedTimeoutSec * 1000L,
-            )
-        }
-    }
 }
