@@ -65,6 +65,10 @@ fun DashboardScreen(vm: AppViewModel, go: (String) -> Unit) {
             }
             StatusRow(title, ok, detail, "Fix") { go(Routes.TROUBLESHOOTING) }
         }
+        // Settings that silently stop every notification: say so here instead of leaving the island quiet.
+        if (!s.notificationsEnabled) item {
+            StatusRow("Notifications are off", false, "New messages won't appear in the island", "Fix") { go(Routes.NOTIFICATIONS) }
+        }
         item { SwitchRow("Island", s.enabled, { v -> vm.update { it.copy(enabled = v) } }, "Show the island around the camera") }
         item { NavRow("Live preview & tests", "See the current state and try alerts", Icons.Default.Visibility) { go(Routes.PREVIEW) } }
         if (state.stack.isNotEmpty()) {

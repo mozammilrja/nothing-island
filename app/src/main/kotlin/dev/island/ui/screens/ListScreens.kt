@@ -74,7 +74,7 @@ fun AppsScreen(vm: AppViewModel, back: () -> Unit) {
                 Text(
                     when (mode) {
                         AppFilterMode.ALL -> "Every app can appear in the island. Choose Allow list or Block list to pick apps."
-                        AppFilterMode.ALLOWLIST -> "Only the apps you switch on appear in the island."
+                        AppFilterMode.ALLOWLIST -> "Only the apps you switch on appear in the island. Until you switch one on, every app is allowed."
                         AppFilterMode.BLOCKLIST -> "Apps you switch on never appear in the island."
                     },
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -91,7 +91,7 @@ fun AppsScreen(vm: AppViewModel, back: () -> Unit) {
         val verb = if (allow) "Allowed" else "Blocked"
         section("$verb · ${on.size}")
         if (on.isEmpty()) item(key = "none") {
-            RowCard { Text(if (allow) "No apps allowed yet. Nothing will appear until you switch some on." else "No apps blocked.",
+            RowCard { Text(if (allow) "No apps picked yet, so every app is allowed." else "No apps blocked.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         items(on, key = { "on-" + it.packageName }) { app -> AppRuleRow(vm, app, true, allow) }

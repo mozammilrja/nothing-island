@@ -193,7 +193,8 @@ class NotificationProvider @Inject constructor(
     private fun appAllowed(pkg: String): Boolean {
         val rule = rules[pkg]
         return when (settings.appFilterMode) {
-            AppFilterMode.ALLOWLIST -> rule?.allowed == true
+            // An empty allow list never silences everything: until an app is picked, every app is allowed.
+            AppFilterMode.ALLOWLIST -> rule?.allowed == true || rules.values.none { it.allowed }
             AppFilterMode.BLOCKLIST -> rule?.blocked != true
             AppFilterMode.ALL -> true
         }
