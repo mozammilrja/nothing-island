@@ -1,24 +1,47 @@
-# Island
+# Nothing Island
 
-A Dynamic-Island-style pill around the front camera of the Nothing Phone (2a) (works on other Android 12+ phones with a centred punch-hole).
+A Dynamic-Island-style live activity surface around the front camera for Android 12+ phones, tuned for Nothing OS.
+Independent project; not affiliated with Nothing Technology Limited or Apple Inc.
 
-- **Idle:** a small black ring around the camera (can be hidden in the app).
-- **Notifications:** expands into a card with app, title and text. Tap opens the notification; swipe up dismisses.
-- **Music/video:** compact pill with art and moving bars. Tap to expand with previous / play-pause / next. Tap the art or title to open the app; tap outside or swipe up to collapse.
-- **Charging:** shows the battery level when you plug in.
-- Hides in landscape, in fullscreen apps and while the notification shade is open.
+The island shows music, calls, timers and stopwatch, notifications with actions and quick reply, navigation,
+Android Live Updates, downloads, meetings, countdowns, charging, Bluetooth and system events. It morphs between
+idle, compact, dual, expanded and interactive layouts with spring motion, and it hides under the notification shade,
+in landscape, in fullscreen apps and over security screens.
 
-## Build and install over wireless debugging
+## Build
 
-```bash
-export JAVA_HOME=~/Android/jdk ANDROID_HOME=~/Android/sdk
-./gradlew assembleDebug
-ADB=~/Android/platform-tools/adb
-$ADB connect <phone-ip>:5555        # or pair: $ADB pair <ip>:<pair-port> then connect
-$ADB install -r app/build/outputs/apk/debug/app-debug.apk
-$ADB shell settings put secure enabled_accessibility_services dev.island/dev.island.IslandService
-$ADB shell settings put secure accessibility_enabled 1
-$ADB shell cmd notification allow_listener dev.island/dev.island.NotifListener
+Requirements: JDK 21, Android SDK with platform `android-37.2` and build-tools 36+.
+
+```sh
+./gradlew :app:assembleDebug          # debug APK
+./gradlew :app:assembleRelease        # minified, unsigned release APK
+./gradlew :app:bundleRelease          # release AAB
+./gradlew test                        # JVM unit tests
 ```
 
-Note: `settings put secure enabled_accessibility_services` replaces the list. If you use other accessibility services, append with `:`.
+## Install and grant (adb, no root)
+
+```sh
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell settings put secure enabled_accessibility_services dev.island/dev.island.IslandAccessibilityService
+adb shell cmd notification allow_listener dev.island/dev.island.IslandNotificationListener
+```
+
+Or open the app and follow the setup screens. On Android 13+ sideloaded apps must first be allowed
+"restricted settings" in App info before accessibility and notification access can be enabled.
+
+## Modules
+
+| Module | Purpose |
+|---|---|
+| `core:model` | Activities, island state, settings (pure Kotlin) |
+| `core:engine` | Activity orchestrator / state machine (pure Kotlin, unit-tested) |
+| `core:data` | DataStore settings, Room database |
+| `core:designsystem` | Nothing-style Compose theme and components, Doto dot-matrix font |
+| `core:overlay` | Island renderer: layouts, spring morphing, glyphs, gestures |
+| `integrations` | Media, notifications, telecom, battery, Bluetooth, system events, calendar |
+| `feature:timer` | Native timers and stopwatch with exact alarms |
+| `app` | Accessibility overlay host, notification listener, runtime wiring, 36 screens |
+| `uitest` | UI Automator tests run from a separate process |
+
+See [docs/](docs) for the PRD, architecture, feature matrix, compatibility notes, testing and performance results.

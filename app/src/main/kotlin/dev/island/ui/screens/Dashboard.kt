@@ -54,7 +54,7 @@ fun DashboardScreen(vm: AppViewModel, go: (String) -> Unit) {
     val s = vm.settingsOrNull() ?: return
     val st by vm.status.collectAsStateWithLifecycle()
     val state by vm.runtime.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { while (true) { vm.refreshStatus(); delay(3000) } }
+    PollWhileResumed(3000) { vm.refreshStatus() }
     IslandScreen("Island", onBack = null) {
         item {
             val (title, detail, ok) = when {

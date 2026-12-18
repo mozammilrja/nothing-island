@@ -187,6 +187,9 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     // ---------------- geometry ----------------
 
     private fun point() = RectF(cx, cy, cx, cy)
+
+    /** Resting island: an Apple-proportioned capsule (about 3.4 : 1) centred on the camera, never just a ring. */
+    private val pillSide get() = h0 * 1.2f
     private fun compact(side: Float) = RectF(cx - h0 / 2 - side, top, cx + h0 / 2 + side, top + h0)
     private fun expanded(extra: Float): RectF {
         val m = config.expandedMarginDp * d
@@ -195,12 +198,12 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         return RectF(cx - w / 2, top, cx + w / 2, top + h0 + dp(extra))
     }
 
-    private fun compactSide(a: IslandActivity?): Float = when (a?.type) {
+    private fun compactSide(a: IslandActivity?): Float = maxOf(pillSide, when (a?.type) {
         null -> 0f
         ActivityType.CHARGING, ActivityType.BATTERY, ActivityType.BLUETOOTH, ActivityType.SYSTEM,
         ActivityType.MISSED_CALL, ActivityType.AUTH, ActivityType.NAVIGATION -> dp(92f)
         else -> dp(68f)
-    }
+    })
 
     private fun expandedExtra(s: IslandUiState): Float {
         if (s.showingStack) return 10f + 54f * min(s.stack.size, 5)
@@ -220,9 +223,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private fun targets(s: IslandUiState): Pair<RectF, RectF> {
         val main: RectF = when (s.mode) {
             IslandMode.HIDDEN, IslandMode.SUSPENDED -> point()
-            IslandMode.IDLE -> if (s.locked) compact(dp(26f)) else compact(0f)
-            IslandMode.ERROR -> compact(dp(26f))
-            IslandMode.MINIMAL -> compact(dp(22f))
+            IslandMode.IDLE, IslandMode.ERROR, IslandMode.MINIMAL -> compact(pillSide)
             IslandMode.COMPACT, IslandMode.DUAL, IslandMode.MULTIPLE, IslandMode.CHARGING -> compact(compactSide(s.primary))
             IslandMode.EXPANDED, IslandMode.INTERACTIVE, IslandMode.NOTIFICATION ->
                 if (s.expanded || s.showingStack) expanded(expandedExtra(s)) else compact(compactSide(s.primary))

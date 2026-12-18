@@ -199,7 +199,13 @@ fun SliderRow(
             Slider(
                 value = local, onValueChange = { local = it }, onValueChangeFinished = { onChange(local) },
                 valueRange = range, steps = steps,
-                colors = SliderDefaults.colors(thumbColor = MaterialTheme.colorScheme.secondary, activeTrackColor = MaterialTheme.colorScheme.secondary),
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.secondary,
+                    activeTrackColor = MaterialTheme.colorScheme.secondary,
+                    inactiveTrackColor = MaterialTheme.colorScheme.outline,
+                    activeTickColor = MaterialTheme.colorScheme.onSecondary,
+                    inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
             )
         }
     }
@@ -250,7 +256,7 @@ fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
         modifier
             .height(52.dp)
             .clip(shape)
-            .background(bg.copy(alpha = if (enabled) 1f else 0.4f))
+            .background(if (primary) bg.copy(alpha = if (enabled) 1f else 0.4f) else Color.Transparent)
             .border(1.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = if (enabled) 0.9f else 0.3f), shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 24.dp),

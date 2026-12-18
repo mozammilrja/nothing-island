@@ -120,7 +120,7 @@ fun CompatibilityScreen(vm: AppViewModel, back: () -> Unit, next: () -> Unit) {
 fun PermissionsScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit, next: () -> Unit) {
     val st by vm.status.collectAsStateWithLifecycle()
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.onPermissionsChanged() }
-    LaunchedEffect(Unit) { while (true) { vm.refreshStatus(); delay(1500) } }
+    PollWhileResumed(1500) { vm.refreshStatus() }
     IslandScreen("Permissions", back) {
         section("Required")
         item { StatusRow("Island overlay", st.accessibility, "Accessibility service that draws the island", "Set up") { go(Routes.OVERLAY_SETUP) } }
@@ -159,7 +159,7 @@ fun PermissionsScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit, 
 fun NotificationAccessScreen(vm: AppViewModel, back: () -> Unit) {
     val context = LocalContext.current
     val st by vm.status.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { while (true) { vm.refreshStatus(); delay(1000) } }
+    PollWhileResumed(1000) { vm.refreshStatus() }
     IslandScreen("Notification access", back) {
         item { StatusRow("Notification access", st.notificationAccess, if (st.notificationAccess) "Granted" else "Not granted") }
         section("Why")
@@ -185,7 +185,7 @@ fun NotificationAccessScreen(vm: AppViewModel, back: () -> Unit) {
 fun OverlaySetupScreen(vm: AppViewModel, back: () -> Unit) {
     val context = LocalContext.current
     val st by vm.status.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { while (true) { vm.refreshStatus(); delay(1000) } }
+    PollWhileResumed(1000) { vm.refreshStatus() }
     IslandScreen("Island overlay", back) {
         item { StatusRow("Accessibility service", st.accessibility, if (st.overlayRunning) "Running" else "Not running") }
         section("Why accessibility")
@@ -215,7 +215,7 @@ fun OverlaySetupScreen(vm: AppViewModel, back: () -> Unit) {
 fun BatteryOptimizationScreen(vm: AppViewModel, back: () -> Unit) {
     val context = LocalContext.current
     val st by vm.status.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { while (true) { vm.refreshStatus(); delay(1000) } }
+    PollWhileResumed(1000) { vm.refreshStatus() }
     IslandScreen("Background", back) {
         item { StatusRow("Unrestricted battery use", st.batteryUnrestricted) }
         section("Why")

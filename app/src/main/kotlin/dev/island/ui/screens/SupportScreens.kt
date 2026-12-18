@@ -43,7 +43,7 @@ import java.util.Date
 fun PerformanceScreen(vm: AppViewModel, back: () -> Unit) {
     val s = vm.settingsOrNull() ?: return
     var tick by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) { tick++; delay(2000) } }
+    PollWhileResumed(2000) { tick++ }
     val mem = remember(tick) { Debug.MemoryInfo().also { Debug.getMemoryInfo(it) } }
     val (posted, dropped) = remember(tick) { vm.runtime.counters() }
     val up = remember(tick) { vm.runtime.startedAt.takeIf { it > 0 }?.let { (SystemClock.elapsedRealtime() - it) / 60_000 } }
@@ -69,7 +69,7 @@ fun TroubleshootingScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Un
     val context = LocalContext.current
     val st by vm.status.collectAsStateWithLifecycle()
     val state by vm.runtime.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { while (true) { vm.refreshStatus(); delay(1500) } }
+    PollWhileResumed(1500) { vm.refreshStatus() }
     IslandScreen("Troubleshooting", back) {
         section("Checks")
         item { StatusRow("Accessibility service on", st.accessibility, null, "Fix") { go(Routes.OVERLAY_SETUP) } }

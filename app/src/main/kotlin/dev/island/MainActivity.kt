@@ -19,7 +19,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
@@ -49,8 +55,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val s = settings ?: return@setContent
-            val dark = when (s.themeMode) { ThemeMode.SYSTEM -> null; ThemeMode.DARK -> true; ThemeMode.LIGHT -> false }
-            IslandTheme(dark = dark, largeText = s.largeText) {
+            val isDark = when (s.themeMode) { ThemeMode.SYSTEM -> isSystemInDarkTheme(); ThemeMode.DARK -> true; ThemeMode.LIGHT -> false }
+            // Status and navigation bar icons follow the app's theme, not the system's, so they stay readable.
+            val view = LocalView.current
+            SideEffect {
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !isDark
+                    isAppearanceLightNavigationBars = !isDark
+                }
+                window.setBackgroundDrawable(ColorDrawable(if (isDark) AndroidColor.BLACK else 0xFFF2F2F0.toInt()))
+            }
+            IslandTheme(dark = isDark, largeText = s.largeText) {
                 val isUnlocked by unlocked
                 Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                     if (s.appLock && !isUnlocked) LockedScreen { authenticate() }
