@@ -13,6 +13,7 @@ interface AppRuleDao {
     @Query("SELECT * FROM app_rules") fun observe(): Flow<List<AppRule>>
     @Query("SELECT * FROM app_rules") suspend fun all(): List<AppRule>
     @Upsert suspend fun upsert(rule: AppRule)
+    @Upsert suspend fun upsertAll(rules: List<AppRule>)
     @Query("DELETE FROM app_rules") suspend fun clear()
 }
 

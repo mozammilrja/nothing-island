@@ -1,5 +1,6 @@
 package dev.island.ui.screens
 
+import dev.island.designsystem.PillButton
 import androidx.compose.foundation.layout.Arrangement
 import dev.island.designsystem.SearchField
 import androidx.compose.ui.graphics.asImageBitmap
@@ -74,6 +75,16 @@ fun AppsScreen(vm: AppViewModel, back: () -> Unit) {
         if (list == null) { item(key = "loading") { RowCard { Text("Loading apps…") } }; return@IslandScreen }
         val shown = list.filter { query.isBlank() || it.label.contains(query, true) }
         val (off, on) = shown.partition { it.packageName in blocked }
+        // One tap for the whole list (or just the search results, when searching).
+        item(key = "bulk") {
+            val scope = if (query.isBlank()) "all" else "these"
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                PillButton("Turn $scope off", onClick = { vm.setBlocked(shown.map { it.packageName }, true) },
+                    modifier = Modifier.weight(1f), enabled = on.isNotEmpty())
+                PillButton("Turn $scope on", onClick = { vm.setBlocked(shown.map { it.packageName }, false) },
+                    modifier = Modifier.weight(1f), enabled = off.isNotEmpty())
+            }
+        }
         if (off.isNotEmpty()) {
             section("Turned off · ${off.size}")
             items(off, key = { "off-" + it.packageName }) { app -> AppRuleRow(vm, app, shows = false) }

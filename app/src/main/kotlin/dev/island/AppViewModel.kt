@@ -136,6 +136,12 @@ class AppViewModel @Inject constructor(
 
     fun clearRules() = viewModelScope.launch { rulesDao.clear() }
 
+    /** Turns many apps off (or back on) in one go, e.g. "Turn all off" on the Apps screen. */
+    fun setBlocked(pkgs: Collection<String>, blocked: Boolean) = viewModelScope.launch {
+        val byPkg = rules.value.associateBy { it.packageName }
+        rulesDao.upsertAll(pkgs.map { (byPkg[it] ?: AppRule(it)).copy(blocked = blocked) })
+    }
+
     fun addCountdown(title: String, at: Long) = viewModelScope.launch { countdownDao.insert(CountdownEntity(title = title, targetWall = at)) }
     fun updateCountdown(c: CountdownEntity) = viewModelScope.launch { countdownDao.upsert(c) }
     fun deleteCountdown(c: CountdownEntity) = viewModelScope.launch { countdownDao.delete(c) }
