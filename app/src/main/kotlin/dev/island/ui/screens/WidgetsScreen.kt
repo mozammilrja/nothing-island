@@ -102,6 +102,29 @@ fun WidgetsScreen() {
                 }
             }
         }
+        section("Lock screen")
+        item {
+            RowCard {
+                Column {
+                    Text("Nothing OS doesn't allow widgets from other apps on the lock screen. These show there instead:",
+                        style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(10.dp))
+                    listOf(
+                        "Island" to "Music, timers, calls and charging around the camera, also when locked",
+                        "Timers" to "A live countdown with Pause, +1 min and Cancel",
+                        "Music" to "Android's own media player with your song and controls",
+                    ).forEach { (t, d) ->
+                        Row(Modifier.padding(vertical = 4.dp)) {
+                            Text("•  ", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                            Column {
+                                Text(t, style = MaterialTheme.typography.titleSmall)
+                                Text(d, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if (!canPin) item {
             Text("Your launcher doesn't support adding from here: long-press the home screen, tap Widgets and find Nothing Island.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))

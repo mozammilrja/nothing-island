@@ -49,8 +49,13 @@ class TimerRepository @Inject constructor(
 
     suspend fun delete(id: Long) {
         val t = timers.get(id) ?: return
-        cancelAlarm(id); cancelNotification(id)
+        cancelAlarm(id); cancelNotification(id); cancelLive(id)
         timers.delete(t)
+    }
+
+    /** Makes sure every running or paused timer has its lock-screen countdown (after an update or restart). */
+    suspend fun syncLive() {
+        for (t in timers.all()) if (t.state == TimerState.RUNNING || t.state == TimerState.PAUSED) showLive(t) else cancelLive(t.id)
     }
 
     /** Called by the alarm. */
@@ -58,6 +63,7 @@ class TimerRepository @Inject constructor(
         val t = timers.get(id) ?: return
         if (t.state != TimerState.RUNNING) return
         timers.upsert(t.copy(state = TimerState.RINGING, remainingMs = 0))
+        cancelLive(id)
         notifyDone(t)
     }
 
@@ -69,8 +75,8 @@ class TimerRepository @Inject constructor(
             val fixed = TimerMath.repairAfterBoot(t, now(), wall(), boot())
             if (fixed != t) timers.upsert(fixed)
             if (fixed.state == TimerState.RUNNING) {
-                if (fixed.endAtElapsed <= now()) ring(fixed.id) else schedule(fixed)
-            }
+                if (fixed.endAtElapsed <= now()) ring(fixed.id) else { schedule(fixed); showLive(fixed) }
+            } else if (fixed.state == TimerState.PAUSED) showLive(fixed)
         }
         stopwatchDao.get()?.let { s -> if (s.running && s.bootCount != boot()) stopwatchDao.upsert(s.copy(running = false, accumulatedMs = s.accumulatedMs)) }
     }
@@ -81,6 +87,7 @@ class TimerRepository @Inject constructor(
         timers.upsert(n)
         if (n.state == TimerState.RUNNING) schedule(n) else cancelAlarm(id)
         if (n.state != TimerState.RINGING) cancelNotification(id)
+        if (n.state == TimerState.RUNNING || n.state == TimerState.PAUSED) showLive(n) else cancelLive(id)
     }
 
     // ---- stopwatch ----
@@ -146,10 +153,59 @@ class TimerRepository @Inject constructor(
         runCatching { nm.notify(NOTIF_BASE + t.id.toInt(), n) }
     }
 
+    /**
+     * Live countdown for a running or paused timer. Android shows it on the lock screen and, on Android 16 and
+     * later, as a promoted "Live update" chip in the status bar. The island ignores the app's own notifications,
+     * so the timer isn't shown twice there.
+     */
+    private fun showLive(t: TimerEntity) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(LIVE_CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(LIVE_CHANNEL, "Running timers", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(null, null); enableVibration(false)
+                description = "Live countdown on the lock screen and status bar"
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            })
+        }
+        val running = t.state == TimerState.RUNNING
+        val left = TimerMath.remaining(t, now())
+        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.putExtra("route", "timer")
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val b = android.app.Notification.Builder(context, LIVE_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(t.label)
+            .setContentText(if (running) "Timer running" else "Paused · ${format(left)} left")
+            .setCategory(android.app.Notification.CATEGORY_STOPWATCH)
+            .setVisibility(android.app.Notification.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(running)
+            .setUsesChronometer(running)
+            .setChronometerCountDown(true)
+            .setWhen(wall() + left)
+            .setProgress(t.durationMs.toInt().coerceAtLeast(1), (t.durationMs - left).toInt().coerceIn(0, t.durationMs.toInt()), false)
+            .setContentIntent(open?.let { PendingIntent.getActivity(context, LIVE_BASE + t.id.toInt(), it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) })
+            .addAction(android.app.Notification.Action.Builder(null, if (running) "Pause" else "Resume",
+                alarmIntent(t.id, if (running) TimerReceiver.ACTION_PAUSE else TimerReceiver.ACTION_RESUME)).build())
+            .addAction(android.app.Notification.Action.Builder(null, "+1 min", alarmIntent(t.id, TimerReceiver.ACTION_ADD)).build())
+            .addAction(android.app.Notification.Action.Builder(null, "Cancel", alarmIntent(t.id, TimerReceiver.ACTION_STOP)).build())
+        if (android.os.Build.VERSION.SDK_INT >= 36) b.setRequestPromotedOngoing(true)
+        runCatching { nm.notify(LIVE_BASE + t.id.toInt(), b.build()) }
+    }
+
+    private fun cancelLive(id: Long) = context.getSystemService(NotificationManager::class.java).cancel(LIVE_BASE + id.toInt())
+
+    private fun format(ms: Long): String {
+        val s = (ms + 999) / 1000
+        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+    }
+
     private fun cancelNotification(id: Long) = context.getSystemService(NotificationManager::class.java).cancel(NOTIF_BASE + id.toInt())
 
     companion object {
         const val CHANNEL = "timer_done"
         const val NOTIF_BASE = 4000
+        const val LIVE_CHANNEL = "timer_running"
+        const val LIVE_BASE = 5000
     }
 }

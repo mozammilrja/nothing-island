@@ -27,6 +27,8 @@ class TimerReceiver : BroadcastReceiver() {
                     ACTION_FIRE -> repo.ring(id)
                     ACTION_STOP -> repo.stopRinging(id)
                     ACTION_ADD -> repo.addMinute(id)
+                    ACTION_PAUSE -> repo.pause(id)
+                    ACTION_RESUME -> repo.start(id)
                 }
             } finally {
                 pending.finish()
@@ -39,6 +41,8 @@ class TimerReceiver : BroadcastReceiver() {
         const val ACTION_FIRE = "dev.island.timer.FIRE"
         const val ACTION_STOP = "dev.island.timer.STOP"
         const val ACTION_ADD = "dev.island.timer.ADD"
+        const val ACTION_PAUSE = "dev.island.timer.PAUSE"
+        const val ACTION_RESUME = "dev.island.timer.RESUME"
     }
 }
 

@@ -50,6 +50,7 @@ class TimerProvider @Inject constructor(
     override fun start(sink: ActivitySink) {
         this.sink = sink
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { s ->
+            s.launch(Dispatchers.IO) { repo.syncLive() }
             s.launch {
                 combine(repo.timersFlow, repo.stopwatchFlow, repo.lapsFlow, settingsRepo.settings) { t, sw, laps, set ->
                     if (LiveSource.TIMERS in set.liveSources) Triple(t, sw, laps) else Triple(emptyList(), null, emptyList())

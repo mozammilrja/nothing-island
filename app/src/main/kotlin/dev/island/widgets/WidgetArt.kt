@@ -171,12 +171,21 @@ class WidgetArt(private val context: Context) {
         art(m.art, pad, pad, artSize, Glyph.HEADPHONES)
         hit("open", 0f, 0f, pad + artSize + 4f, h)
         val x = pad + artSize + 14f
-        val tw = w - x - pad
+        // Short widget: one play button on the right, text beside it.
+        val tw = w - x - pad - if (big) 0f else 48f
+        if (!big) {
+            val ty = h / 2 - 22f
+            tag(m.app, x, ty + 10f)
+            label(m.title.ifBlank { "Unknown" }, x, ty + 32f, 15f, p.fg, medium, maxW = tw)
+            label(m.artist, x, ty + 49f, 12.5f, p.dim, maxW = tw)
+            hit("open", x, 0f, x + tw, h)
+            circleButton("media:play", if (m.playing) Glyph.PAUSE else Glyph.PLAY, w - pad - 20f, h / 2, 20f, true)
+            return@frame
+        }
         tag(m.app, x, pad + 10f)
         label(m.title.ifBlank { "Unknown" }, x, pad + 34f, 16f, p.fg, medium, maxW = tw)
         label(m.artist, x, pad + 52f, 13f, p.dim, maxW = tw)
         hit("open", x, 0f, w, pad + 58f)
-        if (!big) return@frame
         val by = h - pad - 20f
         m.progress?.let { dotRow(x + 2f, w - pad - 2f, by - 32f, it, p.fg) }
         val mid = x + tw / 2
