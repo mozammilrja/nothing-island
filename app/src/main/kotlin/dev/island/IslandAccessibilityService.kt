@@ -223,7 +223,7 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         val opts = ActivityOptions.makeBasic().apply {
             if (Build.VERSION.SDK_INT >= 36) {
                 setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS)
-            } else {
+            } else if (Build.VERSION.SDK_INT >= 34) {
                 @Suppress("DEPRECATION")
                 setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
             }

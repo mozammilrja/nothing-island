@@ -1,5 +1,7 @@
 package dev.island.integrations
 
+import android.annotation.SuppressLint
+import androidx.core.content.IntentCompat
 import android.Manifest
 import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
@@ -55,7 +57,7 @@ class BluetoothProvider @Inject constructor(
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             if (!settings.bluetoothEnabled) return
-            val dev = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
+            val dev = IntentCompat.getParcelableExtra(i, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
             if (!isAudio(dev)) return
             when (i.action) {
                 BluetoothDevice.ACTION_ACL_CONNECTED -> {
@@ -118,7 +120,8 @@ class BluetoothProvider @Inject constructor(
         sink = null
     }
 
-    private fun isAudio(dev: BluetoothDevice): Boolean = runCatching {
+    @SuppressLint("MissingPermission") // guarded by hasPermission()
+    private fun isAudio(dev: BluetoothDevice): Boolean = hasPermission() && runCatching {
         dev.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO
     }.getOrDefault(false)
 

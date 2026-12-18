@@ -12,6 +12,12 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.StatusBarNotification
+import android.util.Log
+import androidx.core.os.BundleCompat
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.island.data.AppRule
 import dev.island.data.AppRuleDao
@@ -137,7 +143,7 @@ class NotificationProvider @Inject constructor(
         if (recent[key] == sig) return
         recent[key] = sig
 
-        val msgs = ex.getParcelableArray(Notification.EXTRA_MESSAGES, Bundle::class.java)
+        val msgs = BundleCompat.getParcelableArray(ex, Notification.EXTRA_MESSAGES, Bundle::class.java)
         val count = if (settings.groupNotifications) (msgs?.size ?: 1).coerceAtLeast(1) else 1
         val actions = buildActions(n)
         records[key] = Record(n.contentIntent, actions.second)
@@ -219,11 +225,11 @@ class NotificationProvider @Inject constructor(
                 (callType == 0 && n.fullScreenIntent != null && !sbn.isOngoing)
             if (!incoming && !sbn.isOngoing && callType == 0) return null
             fun byWord(vararg w: String) = n.actions.orEmpty().firstOrNull { a -> w.any { a.title?.toString()?.lowercase()?.contains(it) == true } }?.actionIntent
-            val answer = ex.getParcelable(Notification.EXTRA_ANSWER_INTENT, PendingIntent::class.java) ?: byWord("answer", "accept")
-            val decline = ex.getParcelable(Notification.EXTRA_DECLINE_INTENT, PendingIntent::class.java) ?: byWord("decline", "reject")
-            val hangUp = ex.getParcelable(Notification.EXTRA_HANG_UP_INTENT, PendingIntent::class.java) ?: byWord("hang up", "end call", "end")
+            val answer = BundleCompat.getParcelable(ex, Notification.EXTRA_ANSWER_INTENT, PendingIntent::class.java) ?: byWord("answer", "accept")
+            val decline = BundleCompat.getParcelable(ex, Notification.EXTRA_DECLINE_INTENT, PendingIntent::class.java) ?: byWord("decline", "reject")
+            val hangUp = BundleCompat.getParcelable(ex, Notification.EXTRA_HANG_UP_INTENT, PendingIntent::class.java) ?: byWord("hang up", "end call", "end")
             records[key] = Record(n.contentIntent ?: n.fullScreenIntent, emptyMap(), answer, decline, hangUp)
-            val person = ex.getParcelable(Notification.EXTRA_CALL_PERSON, Person::class.java)
+            val person = BundleCompat.getParcelable(ex, Notification.EXTRA_CALL_PERSON, Person::class.java)
             val avatarKey = person?.icon?.let { ic ->
                 runCatching { ic.loadDrawable(context) }.getOrNull()?.let { d ->
                     (d as? BitmapDrawable)?.bitmap?.let { b -> "call-avatar:$key".also { k -> images.putImage(k, b) } }
@@ -261,8 +267,18 @@ class NotificationProvider @Inject constructor(
         }.take(3)
 
         // ---- Navigation ----
-        if (n.category == Notification.CATEGORY_NAVIGATION) {
+        if (n.category == Notification.CATEGORY_NAVIGATION || (pkg in NAV_PACKAGES && n.category !in NOT_NAV_CATEGORIES)) {
             if (!settings.navigationEnabled) return null
+            // Some navigation apps (e.g. Google Maps) put the turn text only in a custom layout: read its text views.
+            var navTitle = title.ifBlank { ex.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString().orEmpty() }
+            var navText = text
+            if (navTitle.isBlank()) {
+                val lines = remoteViewTexts(n)
+                navTitle = lines.getOrNull(0).orEmpty()
+                if (navText.isBlank()) navText = lines.drop(1).joinToString(" · ").take(120)
+            }
+            Log.i(TAG, "nav: pkg=$pkg cat=${n.category} title=${navTitle.isNotBlank()} text=${navText.isNotBlank()} icon=${n.getLargeIcon() != null}")
+            if (navTitle.isBlank() && navText.isBlank()) navTitle = "Navigating"
             val arrowKey = n.getLargeIcon()?.let { ic ->
                 runCatching { ic.loadDrawable(context) }.getOrNull()?.let { d ->
                     val b = (d as? BitmapDrawable)?.bitmap ?: android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888).also { bm ->
@@ -274,7 +290,7 @@ class NotificationProvider @Inject constructor(
             val sub = ex.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
             return IslandActivity(
                 id = "$id:$key", type = ActivityType.NAVIGATION, priority = PriorityClass.NAVIGATION, persistent = true,
-                title = title, subtitle = text, appName = apps.label(pkg), packageName = pkg,
+                title = navTitle, subtitle = navText, appName = apps.label(pkg), packageName = pkg,
                 iconKey = apps.iconKey(pkg), imageKey = arrowKey, glyph = Glyph.NAV_ARROW,
                 trailing = sub ?: shortText(ex), actions = actions,
                 origin = IslandActivity.Origin.NOTIFICATION,
@@ -282,7 +298,7 @@ class NotificationProvider @Inject constructor(
         }
 
         // ---- Timers from clock apps (Android Live Update MetricStyle, or chronometer notifications) ----
-        val metrics = ex.getParcelableArrayList(EXTRA_METRICS, Bundle::class.java)
+        val metrics = BundleCompat.getParcelableArrayList(ex, EXTRA_METRICS, Bundle::class.java)
         val chronoShown = ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
         val promoted = n.flags and FLAG_PROMOTED_ONGOING != 0 || ex.getBoolean(EXTRA_REQUEST_PROMOTED, false)
         val timerish = !metrics.isNullOrEmpty() || (chronoShown && n.category in TIMER_CATEGORIES)
@@ -330,6 +346,21 @@ class NotificationProvider @Inject constructor(
             origin = IslandActivity.Origin.NOTIFICATION,
         )
     }
+
+    /** Visible text of a notification's custom layout, in layout order (inflated with the public RemoteViews API). */
+    private fun remoteViewTexts(n: Notification): List<String> = runCatching {
+        @Suppress("DEPRECATION")
+        val rv = n.bigContentView ?: n.contentView ?: return emptyList()
+        val root = rv.apply(context, FrameLayout(context))
+        val out = ArrayList<String>()
+        fun walk(v: View) {
+            if (v.visibility != View.VISIBLE) return
+            if (v is TextView) v.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out += it }
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        out.distinct()
+    }.getOrDefault(emptyList())
 
     private fun shortText(ex: Bundle) = ex.getCharSequence(EXTRA_SHORT_CRITICAL_TEXT)?.toString()?.takeIf { it.isNotBlank() }
 
@@ -380,6 +411,15 @@ class NotificationProvider @Inject constructor(
 
     companion object {
         const val TEST_CHANNEL = "test"
+        private const val TAG = "Island"
+        private val NOT_NAV_CATEGORIES = setOf(
+            Notification.CATEGORY_SERVICE, Notification.CATEGORY_STATUS, Notification.CATEGORY_PROGRESS,
+            Notification.CATEGORY_MESSAGE, Notification.CATEGORY_SOCIAL, Notification.CATEGORY_RECOMMENDATION,
+        )
+        private val NAV_PACKAGES = setOf(
+            "com.google.android.apps.maps", "com.waze", "com.here.app.maps", "net.osmand", "net.osmand.plus",
+            "app.organicmaps", "com.mapswithme.maps.pro", "com.sygic.aura", "com.tomtom.gplay.navapp", "ru.yandex.yandexnavi",
+        )
         private const val FLAG_PROMOTED_ONGOING = 0x00040000
         private const val EXTRA_METRICS = "android.metrics"
         private const val EXTRA_REQUEST_PROMOTED = "android.requestPromotedOngoing"
