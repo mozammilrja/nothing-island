@@ -161,7 +161,9 @@ class WidgetArt(private val context: Context) {
             tag("Music", pad, pad + 10f)
             glyph(Glyph.HEADPHONES, w / 2, h / 2 + 2f, 30f, p.dim)
             label("Nothing playing", w / 2, h - pad - 2f, 13f, p.dim, align = Paint.Align.CENTER)
-            hit("open", 0f, 0f, w, h)
+            hit("open", 0f, 0f, w - 70f, h)
+            // Play still works: the system hands it to the music app that played last.
+            if (h >= 100f) circleButton("media:play", Glyph.PLAY, w - pad - 22f, h / 2 + 2f, 20f, true)
             return@frame
         }
         val big = h >= 130f

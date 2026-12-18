@@ -128,11 +128,14 @@ object WidgetUpdater {
         val rt = d.runtime()
         val a = rt.state.value.stack.firstOrNull { it.type == ActivityType.MEDIA }
         if (a == null) {
-            // The island drops a paused song after a while; the widget keeps it while the app still has a session.
-            val keep = lastMusic?.takeIf { rt.media.hasSession }?.copy(playing = false)
-            lastMusic = keep
-            return keep
+            // The island drops a paused song after a while, and the music app may be closed altogether: keep showing
+            // the last song (in memory only), or after a restart the last music app, so play can resume it.
+            lastMusic?.let { return it.copy(playing = false, progress = if (rt.media.hasSession) it.progress else null).also { m -> lastMusic = m } }
+            val pkg = lastMusicPackage(c) ?: return null
+            val label = runCatching { c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrNull() ?: return null
+            return WidgetArt.Music(label, "Tap play to resume", label, null, false, null, true, true)
         }
+        a.packageName?.let { if (it != lastMusicPackage(c)) prefs(c).edit().putString("last_music_pkg", it).apply() }
         val now = SystemClock.elapsedRealtime()
         val m = a.media
         val progress = m?.takeIf { it.durationMs > 0 }?.let { it.positionNow(now).toFloat() / it.durationMs }
@@ -141,6 +144,18 @@ object WidgetUpdater {
             art = a.imageKey?.let { d.images().image(it) }, playing = m?.playing == true, progress = progress,
             canPrev = m?.canSkipPrev ?: true, canNext = m?.canSkipNext ?: true,
         ).also { lastMusic = it }
+    }
+
+    private fun prefs(c: Context) = c.getSharedPreferences("widgets", Context.MODE_PRIVATE)
+    /** Only the package name of the last music app is kept, so play can resume it after the app was closed. */
+    fun lastMusicPackage(c: Context): String? = prefs(c).getString("last_music_pkg", null)
+
+    /** Where tapping the music widget goes: the playing app, the last music app, or the phone's music app. */
+    private fun musicOpenIntent(c: Context): PendingIntent {
+        deps(c).runtime().media.sessionIntent()?.let { return it }
+        val launch = lastMusicPackage(c)?.let { c.packageManager.getLaunchIntentForPackage(it) }
+            ?: Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)
+        return PendingIntent.getActivity(c, 41, launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     private fun battery(c: Context): WidgetArt.Battery {
@@ -274,7 +289,7 @@ object WidgetUpdater {
 
     private fun intentFor(c: Context, kind: WidgetKind, hit: String, widgetId: Int, timerId: Long?): PendingIntent {
         if (hit == "open") {
-            if (kind == WidgetKind.MUSIC) deps(c).runtime().media.sessionIntent()?.let { return it }
+            if (kind == WidgetKind.MUSIC) return musicOpenIntent(c)
             if (kind == WidgetKind.BATTERY) return PendingIntent.getActivity(c, 40,
                 Intent(Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
             val route = when (kind) { WidgetKind.TIMER -> MainActivity.ROUTE_TIMER; WidgetKind.COUNTDOWN -> "countdowns"; else -> "dashboard" }
@@ -297,8 +312,10 @@ class WidgetActionReceiver : BroadcastReceiver() {
             try {
                 when {
                     hit.startsWith("media:") -> {
-                        kotlinx.coroutines.withContext(Dispatchers.Main) { d.runtime().media.onAction("media:", hit) }
+                        val handled = kotlinx.coroutines.withContext(Dispatchers.Main) { d.runtime().media.onAction("media:", hit) }
+                        if (handled == dev.island.integrations.ActionResult.NotHandled) mediaKey(context, hit)
                         delay(400); WidgetUpdater.update(context, WidgetKind.MUSIC)
+                        delay(1600); WidgetUpdater.update(context, WidgetKind.MUSIC)
                     }
                     hit.startsWith("start:") -> {
                         val min = hit.removePrefix("start:").toIntOrNull() ?: return@launch
@@ -310,6 +327,21 @@ class WidgetActionReceiver : BroadcastReceiver() {
                 WidgetUpdater.update(context, WidgetKind.TIMER)
             } finally { pending.finish() }
         }
+    }
+
+    /**
+     * No live session (the music app is closed): send a media key through the system, which hands it to the app
+     * that played last. Apps that support playback resumption start again, the same as the headphone play button.
+     */
+    private fun mediaKey(context: Context, hit: String) {
+        val code = when (hit) {
+            "media:prev" -> android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+            "media:next" -> android.view.KeyEvent.KEYCODE_MEDIA_NEXT
+            else -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY
+        }
+        val am = context.getSystemService(android.media.AudioManager::class.java)
+        am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+        am.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
     }
 
     companion object { const val ACTION = "dev.island.WIDGET_ACTION" }
