@@ -19,6 +19,11 @@ class WidgetPreviewExport : BroadcastReceiver() {
         save("widget_preview_music", art.music(320f, 150f, WidgetArt.Music("Music", "Song title", "Artist", null, true, 0.4f, true, true)))
         save("widget_preview_battery", art.battery(160f, 160f, WidgetArt.Battery(76, true, "Full in 48m")))
         save("widget_preview_timer", art.timer(160f, 160f, null).first)
+        save("widget_preview_clock", art.clock(320f, 150f, WidgetArt.Clock("10:42", "Fri 18 Dec", null)))
+        save("widget_preview_dial", art.dial(160f, 160f, WidgetArt.Dial(10, 10, "FRI 18")))
+        save("widget_preview_calendar", art.month(320f, 160f, WidgetArt.Month("December", listOf("M","T","W","T","F","S","S"), 1, 31, 18, "Team lunch\nToday · 1:00 pm")))
+        save("widget_preview_stopwatch", art.stopwatch(160f, 160f, WidgetArt.Stopwatch(83_000, true), drawTime = true).first)
+        save("widget_preview_storage", art.storage(160f, 160f, WidgetArt.Storage(0.62f, "48 GB", "128 GB")))
         save("widget_preview_countdown", art.countdown(160f, 160f, WidgetArt.Countdown("Holiday", "12", "DAYS", "Dec 30")))
     }
 }

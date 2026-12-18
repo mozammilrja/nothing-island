@@ -49,7 +49,7 @@ interface WidgetDeps {
     fun images(): ImageStore
 }
 
-enum class WidgetKind { MUSIC, BATTERY, TIMER, COUNTDOWN }
+enum class WidgetKind { MUSIC, BATTERY, TIMER, COUNTDOWN, CLOCK, DIAL, CALENDAR, STOPWATCH, STORAGE }
 
 abstract class IslandWidget(private val kind: WidgetKind) : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = WidgetUpdater.update(context, kind)
@@ -61,6 +61,11 @@ class MusicWidget : IslandWidget(WidgetKind.MUSIC)
 class BatteryWidget : IslandWidget(WidgetKind.BATTERY)
 class TimerWidget : IslandWidget(WidgetKind.TIMER)
 class CountdownWidget : IslandWidget(WidgetKind.COUNTDOWN)
+class ClockWidget : IslandWidget(WidgetKind.CLOCK)
+class DialWidget : IslandWidget(WidgetKind.DIAL)
+class CalendarWidget : IslandWidget(WidgetKind.CALENDAR)
+class StopwatchWidget : IslandWidget(WidgetKind.STOPWATCH)
+class StorageWidget : IslandWidget(WidgetKind.STORAGE)
 
 /**
  * Builds and pushes widget content. Data comes from the same places as the island: media sessions of any music
@@ -80,6 +85,11 @@ object WidgetUpdater {
         WidgetKind.BATTERY -> BatteryWidget::class.java
         WidgetKind.TIMER -> TimerWidget::class.java
         WidgetKind.COUNTDOWN -> CountdownWidget::class.java
+        WidgetKind.CLOCK -> ClockWidget::class.java
+        WidgetKind.DIAL -> DialWidget::class.java
+        WidgetKind.CALENDAR -> CalendarWidget::class.java
+        WidgetKind.STOPWATCH -> StopwatchWidget::class.java
+        WidgetKind.STORAGE -> StorageWidget::class.java
     }
 
     private fun ids(c: Context, k: WidgetKind) = AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c, providerClass(k)))
@@ -104,6 +114,16 @@ object WidgetUpdater {
         }
         scope.launch { d.timers().timersFlow.collect { update(c, WidgetKind.TIMER) } }
         scope.launch { d.countdowns().observe().collect { update(c, WidgetKind.COUNTDOWN) } }
+        scope.launch { d.timers().stopwatchFlow.collect { update(c, WidgetKind.STOPWATCH) } }
+        // Clocks and the calendar change with the minute and the day.
+        c.registerReceiver(object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, i: Intent) {
+                update(c, WidgetKind.CLOCK); update(c, WidgetKind.DIAL); update(c, WidgetKind.CALENDAR)
+            }
+        }, IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK); addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED); addAction(Intent.ACTION_DATE_CHANGED)
+        })
         // Song progress moves without any state change: refresh it now and then while something plays.
         scope.launch {
             while (true) {
@@ -210,6 +230,66 @@ object WidgetUpdater {
         return WidgetArt.Countdown(next.title, big, unit, date)
     }
 
+    private fun clock(c: Context): WidgetArt.Clock {
+        val now = java.util.Date()
+        val h24 = android.text.format.DateFormat.is24HourFormat(c)
+        val time = java.text.SimpleDateFormat(if (h24) "HH:mm" else "h:mm", java.util.Locale.getDefault()).format(now)
+        val date = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.getDefault()).format(now)
+        val ampm = if (h24) null else java.text.SimpleDateFormat("a", java.util.Locale.getDefault()).format(now).uppercase()
+        return WidgetArt.Clock(time, date, ampm)
+    }
+
+    private fun dial(): WidgetArt.Dial {
+        val cal = java.util.Calendar.getInstance()
+        val date = java.text.SimpleDateFormat("EEE d", java.util.Locale.getDefault()).format(cal.time).uppercase()
+        return WidgetArt.Dial(cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), date)
+    }
+
+    private fun month(c: Context): WidgetArt.Month {
+        val cal = java.util.Calendar.getInstance()
+        val today = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        val days = cal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
+        val first = cal.firstDayOfWeek
+        val start = (cal.clone() as java.util.Calendar).apply { set(java.util.Calendar.DAY_OF_MONTH, 1) }
+        val column = (start.get(java.util.Calendar.DAY_OF_WEEK) - first + 7) % 7
+        val symbols = java.text.DateFormatSymbols.getInstance().shortWeekdays
+        val weekdays = (0 until 7).map { symbols[(first - 1 + it) % 7 + 1].take(1).uppercase() }
+        val title = java.text.SimpleDateFormat("MMMM", java.util.Locale.getDefault()).format(cal.time)
+        return WidgetArt.Month(title, weekdays, column, days, today, nextEvent(c))
+    }
+
+    /** Next calendar event in the coming week (title and time), only with calendar permission. */
+    private fun nextEvent(c: Context): String? {
+        if (c.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+        val now = System.currentTimeMillis()
+        val uri = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon()
+            .appendPath(now.toString()).appendPath((now + TimeUnit.DAYS.toMillis(7)).toString()).build()
+        return runCatching {
+            c.contentResolver.query(uri, arrayOf(android.provider.CalendarContract.Instances.TITLE, android.provider.CalendarContract.Instances.BEGIN,
+                android.provider.CalendarContract.Instances.ALL_DAY), "${android.provider.CalendarContract.Instances.END} > ?", arrayOf(now.toString()),
+                "${android.provider.CalendarContract.Instances.BEGIN} ASC")?.use { cur ->
+                if (!cur.moveToFirst()) return@use null
+                val title = cur.getString(0)?.ifBlank { null } ?: "Event"
+                val begin = cur.getLong(1)
+                val when_ = if (cur.getInt(2) == 1) "All day" else DateFormat.getTimeInstance(DateFormat.SHORT).format(begin)
+                val day = if (android.text.format.DateUtils.isToday(begin)) "Today" else java.text.SimpleDateFormat("EEE d", java.util.Locale.getDefault()).format(begin)
+                "$title\n$day · $when_"
+            }
+        }.getOrNull()
+    }
+
+    private suspend fun stopwatch(c: Context): WidgetArt.Stopwatch {
+        val s = deps(c).timers().stopwatchFlow.first() ?: return WidgetArt.Stopwatch(0, false)
+        return WidgetArt.Stopwatch(TimerMath.stopwatchElapsed(s, SystemClock.elapsedRealtime()), s.running)
+    }
+
+    private fun storage(): WidgetArt.Storage {
+        val st = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+        val total = st.totalBytes.toDouble(); val free = st.availableBytes.toDouble()
+        fun gb(b: Double) = if (b >= 1e12) "%.1f TB".format(b / 1e12) else "%.0f GB".format(b / 1e9)
+        return WidgetArt.Storage(((total - free) / total).toFloat(), gb(free), gb(total))
+    }
+
     private fun duration(ms: Long): String {
         val h = TimeUnit.MILLISECONDS.toHours(ms); val m = TimeUnit.MILLISECONDS.toMinutes(ms) % 60
         return if (h > 0) "${h}h ${m}m" else "${m.coerceAtLeast(1)}m"
@@ -225,6 +305,11 @@ object WidgetUpdater {
             WidgetKind.BATTERY -> battery(c)
             WidgetKind.TIMER -> timer(c).also { timerRunning = it.endAtElapsed != null }
             WidgetKind.COUNTDOWN -> countdown(c)
+            WidgetKind.CLOCK -> clock(c)
+            WidgetKind.DIAL -> dial()
+            WidgetKind.CALENDAR -> month(c)
+            WidgetKind.STOPWATCH -> stopwatch(c)
+            WidgetKind.STORAGE -> storage()
         }
         for (id in ids(c, kind)) {
             val sizes = sizes(manager.getAppWidgetOptions(id), kind)
@@ -249,6 +334,15 @@ object WidgetUpdater {
             WidgetKind.MUSIC -> Triple(art.music(w, h, data as WidgetArt.Music?), null, null)
             WidgetKind.BATTERY -> Triple(art.battery(w, h, data as WidgetArt.Battery), null, null)
             WidgetKind.COUNTDOWN -> Triple(art.countdown(w, h, data as WidgetArt.Countdown?), null, null)
+            WidgetKind.CLOCK -> Triple(art.clock(w, h, data as WidgetArt.Clock), null, null)
+            WidgetKind.DIAL -> Triple(art.dial(w, h, data as WidgetArt.Dial), null, null)
+            WidgetKind.CALENDAR -> Triple(art.month(w, h, data as WidgetArt.Month), null, null)
+            WidgetKind.STORAGE -> Triple(art.storage(w, h, data as WidgetArt.Storage), null, null)
+            WidgetKind.STOPWATCH -> {
+                val sw = data as WidgetArt.Stopwatch
+                val (f, s) = art.stopwatch(w, h, sw)
+                Triple(f, s, sw)
+            }
             WidgetKind.TIMER -> {
                 val t = data as TimerData
                 val (f, s) = art.timer(w, h, t.art)
@@ -258,8 +352,17 @@ object WidgetUpdater {
         v.setImageViewBitmap(R.id.canvas, frame.bitmap)
 
         // The ticking time of a timer is a Chronometer, so it counts down without the app waking up every second.
-        val t = extra as TimerData?
-        if (slot != null && t?.art?.remainingMs != null) {
+        val t = extra as? TimerData
+        val sw = extra as? WidgetArt.Stopwatch
+        if (slot != null && sw != null) {
+            // Stopwatch: counts up from (now - elapsed); frozen while paused.
+            v.setViewVisibility(R.id.chrono, View.VISIBLE)
+            place(v, R.id.chrono, slot)
+            v.setTextColor(R.id.chrono, art.fgColor())
+            v.setTextViewTextSize(R.id.chrono, TypedValue.COMPLEX_UNIT_DIP, (slot.height() * 0.62f).coerceAtMost(40f))
+            v.setChronometerCountDown(R.id.chrono, false)
+            v.setChronometer(R.id.chrono, SystemClock.elapsedRealtime() - sw.elapsedMs, null, sw.running)
+        } else if (slot != null && t?.art?.remainingMs != null) {
             v.setViewVisibility(R.id.chrono, View.VISIBLE)
             place(v, R.id.chrono, slot)
             v.setTextColor(R.id.chrono, art.fgColor())
@@ -292,7 +395,17 @@ object WidgetUpdater {
             if (kind == WidgetKind.MUSIC) return musicOpenIntent(c)
             if (kind == WidgetKind.BATTERY) return PendingIntent.getActivity(c, 40,
                 Intent(Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
-            val route = when (kind) { WidgetKind.TIMER -> MainActivity.ROUTE_TIMER; WidgetKind.COUNTDOWN -> "countdowns"; else -> "dashboard" }
+            when (kind) {
+                WidgetKind.CLOCK, WidgetKind.DIAL -> return PendingIntent.getActivity(c, 42,
+                    Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+                WidgetKind.CALENDAR -> return PendingIntent.getActivity(c, 43,
+                    Intent(Intent.ACTION_VIEW, android.provider.CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
+                        .appendPath(System.currentTimeMillis().toString()).build()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+                WidgetKind.STORAGE -> return PendingIntent.getActivity(c, 44,
+                    Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+                else -> {}
+            }
+            val route = when (kind) { WidgetKind.TIMER, WidgetKind.STOPWATCH -> MainActivity.ROUTE_TIMER; WidgetKind.COUNTDOWN -> "countdowns"; else -> "dashboard" }
             return MainActivity.pendingIntent(c, route)
         }
         val i = Intent(c, WidgetActionReceiver::class.java).setAction(WidgetActionReceiver.ACTION)
@@ -321,6 +434,9 @@ class WidgetActionReceiver : BroadcastReceiver() {
                         val min = hit.removePrefix("start:").toIntOrNull() ?: return@launch
                         d.timers().create("$min min", min * 60_000L)
                     }
+                    hit == "sw:toggle" -> { d.timers().stopwatchToggle(); WidgetUpdater.update(context, WidgetKind.STOPWATCH) }
+                    hit == "sw:lap" -> d.timers().lap()
+                    hit == "sw:reset" -> { d.timers().stopwatchReset(); WidgetUpdater.update(context, WidgetKind.STOPWATCH) }
                     hit == "timer:pause" -> intent.getLongExtra("timer", -1).takeIf { it >= 0 }?.let { d.timers().pause(it) }
                     hit == "timer:resume" -> intent.getLongExtra("timer", -1).takeIf { it >= 0 }?.let { d.timers().start(it) }
                 }

@@ -86,6 +86,26 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_countdown" />
         </receiver>
+        <receiver android:name=".widgets.ClockWidget" android:exported="false" android:label="@string/widget_clock">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock" />
+        </receiver>
+        <receiver android:name=".widgets.DialWidget" android:exported="false" android:label="@string/widget_dial">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_dial" />
+        </receiver>
+        <receiver android:name=".widgets.CalendarWidget" android:exported="false" android:label="@string/widget_calendar">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_calendar" />
+        </receiver>
+        <receiver android:name=".widgets.StopwatchWidget" android:exported="false" android:label="@string/widget_stopwatch">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_stopwatch" />
+        </receiver>
+        <receiver android:name=".widgets.StorageWidget" android:exported="false" android:label="@string/widget_storage">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_storage" />
+        </receiver>
         <receiver android:name=".widgets.WidgetActionReceiver" android:exported="false" />
         <receiver android:name=".UpdateResultReceiver" android:exported="false" />
         <receiver android:name=".UpdatedReceiver" android:exported="false">

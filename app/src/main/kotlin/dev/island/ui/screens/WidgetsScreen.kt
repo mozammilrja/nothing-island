@@ -63,6 +63,21 @@ fun WidgetsScreen(vm: dev.island.AppViewModel) {
             WidgetInfo("Countdown", "Days left to your next countdown", CountdownWidget::class.java, 160f, 160f) {
                 it.countdown(160f, 160f, WidgetArt.Countdown("Holiday", "12", "DAYS", "Dec 30, 2026"))
             },
+            WidgetInfo("Clock", "Time and date in big dot-matrix digits", dev.island.widgets.ClockWidget::class.java, 320f, 150f) {
+                it.clock(320f, 150f, WidgetArt.Clock("10:42", "Fri 18 Dec", null))
+            },
+            WidgetInfo("Dot dial", "An analogue clock made of dots", dev.island.widgets.DialWidget::class.java, 160f, 160f) {
+                it.dial(160f, 160f, WidgetArt.Dial(10, 10, "FRI 18"))
+            },
+            WidgetInfo("Calendar", "This month with today in red. Wide: your next event too", dev.island.widgets.CalendarWidget::class.java, 320f, 160f) {
+                it.month(320f, 160f, WidgetArt.Month("December", listOf("M","T","W","T","F","S","S"), 1, 31, 18, "Team lunch\nToday · 1:00 pm"))
+            },
+            WidgetInfo("Stopwatch", "Start, pause, lap and reset from the home screen", dev.island.widgets.StopwatchWidget::class.java, 160f, 160f) {
+                it.stopwatch(160f, 160f, WidgetArt.Stopwatch(83_000, true), drawTime = true).first
+            },
+            WidgetInfo("Storage", "Used space as 100 dots, with free space", dev.island.widgets.StorageWidget::class.java, 160f, 160f) {
+                it.storage(160f, 160f, WidgetArt.Storage(0.62f, "48 GB", "128 GB"))
+            },
         )
     }
     // Re-read which widgets are placed whenever the user comes back from the home screen.

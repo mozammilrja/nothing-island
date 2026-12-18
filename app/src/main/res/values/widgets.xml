@@ -15,4 +15,14 @@
     <string name="widget_timer_desc">Running timer from this app or your clock app, or quick 1, 5 and 10 minute timers</string>
     <string name="widget_countdown">Countdown</string>
     <string name="widget_countdown_desc">Days left to your next countdown</string>
+    <string name="widget_clock">Clock</string>
+    <string name="widget_clock_desc">Time and date in big dot-matrix digits</string>
+    <string name="widget_dial">Dot dial</string>
+    <string name="widget_dial_desc">An analogue clock made of dots</string>
+    <string name="widget_calendar">Calendar</string>
+    <string name="widget_calendar_desc">This month, today in red, and your next event when wide</string>
+    <string name="widget_stopwatch">Stopwatch</string>
+    <string name="widget_stopwatch_desc">Start, pause, lap and reset right from the home screen</string>
+    <string name="widget_storage">Storage</string>
+    <string name="widget_storage_desc">Used space as a grid of 100 dots, with free space</string>
 </resources>

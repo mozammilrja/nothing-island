@@ -264,4 +264,129 @@ class WidgetArt(private val context: Context) {
         }
         hit("open", 0f, 0f, w, h)
     }
+
+    // ---------------------------------------------------------------- Clock (digital)
+
+    data class Clock(val time: String, val date: String, val ampm: String?)
+
+    fun clock(w: Float, h: Float, k: Clock): Frame = frame(w, h) {
+        val pad = 16f
+        tag(k.date, pad, pad + 10f)
+        val size = min(h * 0.5f, w * 0.34f)
+        dots(k.time, w / 2, h / 2 + size * 0.36f + 6f, size, p.fg, maxW = w - 2 * pad)
+        k.ampm?.let { label(it, w / 2, h - pad + 2f, 11f, red, medium, align = Paint.Align.CENTER) }
+        hit("open", 0f, 0f, w, h)
+    }
+
+    // ---------------------------------------------------------------- Clock (dot dial)
+
+    data class Dial(val hour: Int, val minute: Int, val date: String)
+
+    fun dial(w: Float, h: Float, k: Dial): Frame = frame(w, h) {
+        val size = min(w, h)
+        val cx = w / 2; val cy = h / 2
+        val r = size / 2 - 16f
+        for (i in 0 until 60) {
+            val a = -PI / 2 + 2 * PI * i / 60
+            val major = i % 5 == 0
+            fill.color = if (major) p.fg else p.off
+            c.drawCircle(d(cx + r * cos(a).toFloat()), d(cy + r * sin(a).toFloat()), d(if (major) 2.6f else 1.6f), fill)
+        }
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        fun hand(angle: Double, len: Float, width: Float, color: Int) {
+            stroke.color = color; stroke.strokeWidth = d(width)
+            c.drawLine(d(cx), d(cy), d(cx + len * cos(angle).toFloat()), d(cy + len * sin(angle).toFloat()), stroke)
+        }
+        val minA = -PI / 2 + 2 * PI * k.minute / 60
+        val hourA = -PI / 2 + 2 * PI * ((k.hour % 12) + k.minute / 60.0) / 12
+        hand(hourA, r * 0.5f, 5f, p.fg)
+        hand(minA, r * 0.78f, 3f, p.fg)
+        fill.color = red; c.drawCircle(d(cx), d(cy), d(4.5f), fill)
+        if (size >= 140f) label(k.date, cx, cy + r * 0.52f, 10f, p.dim, medium, align = Paint.Align.CENTER)
+        hit("open", 0f, 0f, w, h)
+    }
+
+    // ---------------------------------------------------------------- Calendar (month)
+
+    /** [firstWeekday] 0 = the first column; [today] 1-based; [event] the next event line, if allowed. */
+    data class Month(val title: String, val weekdays: List<String>, val firstColumn: Int, val days: Int, val today: Int, val event: String?)
+
+    fun month(w: Float, h: Float, m: Month): Frame = frame(w, h) {
+        val pad = 14f
+        tag(m.title, pad + 2f, pad + 10f)
+        val showEvent = m.event != null && w >= 250f
+        val gridW = if (showEvent) min(w * 0.55f, 200f) else w - 2 * pad
+        val top = pad + 26f
+        val rows = (m.firstColumn + m.days + 6) / 7
+        val cellW = gridW / 7
+        val cellH = min((h - top - pad) / (rows + 1), cellW)
+        m.weekdays.forEachIndexed { i, s -> label(s, pad + cellW * (i + 0.5f), top + cellH * 0.7f, 9f, p.dim, medium, align = Paint.Align.CENTER) }
+        val fs = (cellH * 0.48f).coerceIn(8f, 13f)
+        for (day in 1..m.days) {
+            val idx = m.firstColumn + day - 1
+            val cx = pad + cellW * (idx % 7 + 0.5f)
+            val cy = top + cellH * (idx / 7 + 1.5f)
+            if (day == m.today) { fill.color = red; c.drawCircle(d(cx), d(cy - fs * 0.35f), d(min(cellW, cellH) * 0.46f), fill) }
+            label("$day", cx, cy, fs, if (day == m.today) Color.WHITE else p.fg, if (day == m.today) medium else regular, align = Paint.Align.CENTER)
+        }
+        if (showEvent) {
+            val x = pad + gridW + 14f
+            label("NEXT", x, top + 12f, 10f, red, medium)
+            val lines = m.event!!.split("\n")
+            lines.forEachIndexed { i, l -> label(l, x, top + 32f + i * 18f, if (i == 0) 14f else 12f, if (i == 0) p.fg else p.dim, if (i == 0) medium else regular, maxW = w - x - pad) }
+        }
+        hit("open", 0f, 0f, w, h)
+    }
+
+    // ---------------------------------------------------------------- Stopwatch
+
+    data class Stopwatch(val elapsedMs: Long, val running: Boolean)
+
+    /** Returns the frame and where the ticking time goes. */
+    fun stopwatch(w: Float, h: Float, s: Stopwatch, drawTime: Boolean = false): Pair<Frame, RectF> {
+        lateinit var slot: RectF
+        val f = frame(w, h) {
+            val size = min(w, h)
+            val cx = w / 2; val cy = h / 2 - 6f
+            val r = size / 2 - 18f
+            val secs = (s.elapsedMs / 1000 % 60).toInt()
+            ring(cx, cy, r, 60, if (s.elapsedMs == 0L) 0f else secs / 60f, if (s.running) red else p.dim, 2.0f)
+            label("STOPWATCH", cx, cy - r * 0.42f, 10f, p.dim, medium, maxW = r * 1.4f, align = Paint.Align.CENTER)
+            slot = RectF(cx - r * 0.85f, cy - r * 0.3f, cx + r * 0.85f, cy + r * 0.3f)
+            // Previews only: on the home screen a ticking Chronometer sits in [slot].
+            if (drawTime) label("%02d:%02d".format(s.elapsedMs / 60000, s.elapsedMs / 1000 % 60), cx, cy + r * 0.14f, r * 0.36f, p.fg, medium, align = Paint.Align.CENTER)
+            val by = cy + r * 0.56f
+            if (s.running) {
+                circleButton("sw:toggle", Glyph.PAUSE, cx - 18f, by, 13f, true)
+                circleButton("sw:lap", Glyph.PLUS, cx + 18f, by, 13f, false)
+            } else if (s.elapsedMs > 0) {
+                circleButton("sw:toggle", Glyph.PLAY, cx - 18f, by, 13f, true)
+                circleButton("sw:reset", Glyph.CLOSE, cx + 18f, by, 13f, false)
+            } else circleButton("sw:toggle", Glyph.PLAY, cx, by, 14f, true)
+            hit("open", 0f, 0f, w, cy + r * 0.3f)
+        }
+        return f to slot
+    }
+
+    // ---------------------------------------------------------------- Storage
+
+    data class Storage(val usedFraction: Float, val free: String, val total: String)
+
+    fun storage(w: Float, h: Float, st: Storage): Frame = frame(w, h) {
+        val pad = 16f
+        tag("Storage", pad, pad + 10f)
+        // A grid of dots, one per 1%: lit dots are used space.
+        val cols = 10; val rows = 10
+        val gridH = h - pad * 2 - 44f
+        val step = min((w - 2 * pad) / cols, gridH / rows)
+        val gx = (w - step * cols) / 2 + step / 2
+        val gy = pad + 22f + step / 2
+        val used = (st.usedFraction * 100).toInt()
+        for (i in 0 until 100) {
+            fill.color = when { i >= used -> p.off; st.usedFraction > 0.9f -> red; else -> p.fg }
+            c.drawCircle(d(gx + (i % cols) * step), d(gy + (i / cols) * step), d(step * 0.3f), fill)
+        }
+        label("${st.free} free of ${st.total}", w / 2, h - pad + 2f, 11.5f, p.dim, align = Paint.Align.CENTER, maxW = w - 2 * pad)
+        hit("open", 0f, 0f, w, h)
+    }
 }
