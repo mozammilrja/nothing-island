@@ -1,5 +1,11 @@
 package dev.island.ui.screens
 
+import androidx.compose.ui.unit.dp
+import dev.island.designsystem.Gap
+import dev.island.designsystem.PillButton
+import dev.island.designsystem.SwatchRow
+import dev.island.model.IslandSettings
+import dev.island.model.IslandAppearance
 import android.Manifest
 import android.app.NotificationManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -35,14 +41,34 @@ fun AppearanceScreen(vm: AppViewModel, back: () -> Unit) {
     val s = vm.settingsOrNull() ?: return
     IslandScreen("Appearance", back) {
         section("App")
-        item { ChoiceRow("Theme", ThemeMode.entries, s.themeMode, { it.name.lowercase().replaceFirstChar(Char::uppercase) }, { v -> vm.update { it.copy(themeMode = v) } }) }
-        section("Island")
+        item { ChoiceRow("Theme", ThemeMode.entries, s.themeMode, { it.label }, { v -> vm.update { it.copy(themeMode = v) } }) }
+        if (s.themeMode == ThemeMode.CUSTOM) item {
+            SwatchRow("Accent", ACCENTS, s.customAccent) { v -> vm.update { it.copy(customAccent = v) } }
+        }
+        section("Island", "The island stays black around the camera. Expanded cards can follow a theme.")
+        item { ChoiceRow("Expanded cards", IslandAppearance.entries, s.islandAppearance, { it.label }, { v -> vm.update { it.copy(islandAppearance = v) } }) }
         item { SwitchRow("Show when idle", s.idleVisible, { v -> vm.update { it.copy(idleVisible = v) } }, "A small ring around the camera when nothing is happening") }
         item { SwitchRow("Outline", s.outline, { v -> vm.update { it.copy(outline = v) } }, "Thin border, useful on dark wallpapers") }
-        item { SwitchRow("Red accent", s.redAccent, { v -> vm.update { it.copy(redAccent = v) } }, "Recording dot and alerts use Nothing red") }
+        item { SwitchRow("Red accent", s.redAccent, { v -> vm.update { it.copy(redAccent = v) } }, "Recording dot, alerts and badges use the accent (Nothing red, or your custom accent)") }
         item { SwitchRow("Dot-matrix digits", s.dotMatrixDigits, { v -> vm.update { it.copy(dotMatrixDigits = v) } }, "Timers and clocks use the dot font") }
+        item {
+            Gap(8.dp)
+            PillButton("Reset appearance", onClick = {
+                val d = IslandSettings()
+                vm.update {
+                    it.copy(themeMode = d.themeMode, customAccent = d.customAccent, islandAppearance = d.islandAppearance, idleVisible = d.idleVisible,
+                        outline = d.outline, redAccent = d.redAccent, dotMatrixDigits = d.dotMatrixDigits)
+                }
+            })
+        }
     }
 }
+
+/** Accent presets for the custom theme; each is readable on both black and white. */
+private val ACCENTS = listOf(
+    "Nothing red" to 0xFFD71921, "Orange" to 0xFFE8590C, "Amber" to 0xFFB7791F, "Green" to 0xFF2F9E44,
+    "Teal" to 0xFF0C8599, "Blue" to 0xFF1C7ED6, "Violet" to 0xFF7048E8, "Pink" to 0xFFD6336C,
+)
 
 @Composable
 fun PositionScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {

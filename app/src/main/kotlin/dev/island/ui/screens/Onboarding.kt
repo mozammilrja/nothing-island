@@ -1,5 +1,7 @@
 package dev.island.ui.screens
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -233,6 +235,9 @@ fun BatteryOptimizationScreen(vm: AppViewModel, back: () -> Unit) {
 fun CalibrationScreen(vm: AppViewModel, back: () -> Unit, done: (() -> Unit)?) {
     val s = vm.settingsOrNull() ?: return
     val detected = IslandAccessibilityService.instance?.detectedGeometry()
+    // The outline here is only a calibration aid: put the user's own Appearance setting back when leaving.
+    val userOutline = remember { s.outline }
+    DisposableEffect(Unit) { onDispose { vm.update { it.copy(outline = userOutline) } } }
     IslandScreen("Calibration", back) {
         section("Detected cutout", "Read from Android's display cutout. Adjust if the island doesn't sit evenly around the camera.")
         item {
@@ -255,7 +260,7 @@ fun CalibrationScreen(vm: AppViewModel, back: () -> Unit, done: (() -> Unit)?) {
             Gap(16.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PillButton("Reset", onClick = { vm.update { it.copy(offsetX = 0, offsetY = 0, autoCalibrate = true) } })
-                if (done != null) PillButton("Finish", primary = true, onClick = { vm.update { it.copy(outline = false) }; done() }, modifier = Modifier.weight(1f))
+                if (done != null) PillButton("Finish", primary = true, onClick = done, modifier = Modifier.weight(1f))
             }
         }
     }

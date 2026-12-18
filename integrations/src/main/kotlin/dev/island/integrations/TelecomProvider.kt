@@ -144,15 +144,18 @@ class TelecomProvider @Inject constructor(
         return ActionResult.Done
     }
 
-    /** Tapping returns to the in-call screen. */
-    override fun openIntent(activityId: String): PendingIntent? {
-        val i = Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return PendingIntent.getActivity(context, 7, i, PendingIntent.FLAG_IMMUTABLE)
-    }
+    /** No PendingIntent: the host calls [showInCallScreen], which returns to the real in-call screen. */
+    override fun openIntent(activityId: String): PendingIntent? = null
 
+    /** Returns to the system in-call screen; without READ_PHONE_STATE, falls back to opening the dialer. */
     @SuppressLint("MissingPermission")
-    fun showInCallScreen(): Boolean = runCatching {
-        if (!hasPhonePermission()) return false
-        context.getSystemService(TelecomManager::class.java).showInCallScreen(false); true
-    }.getOrDefault(false)
+    fun showInCallScreen(): Boolean {
+        val shown = hasPhonePermission() && runCatching {
+            context.getSystemService(TelecomManager::class.java).showInCallScreen(false); true
+        }.getOrDefault(false)
+        if (shown) return true
+        return runCatching {
+            context.startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+        }.getOrDefault(false)
+    }
 }

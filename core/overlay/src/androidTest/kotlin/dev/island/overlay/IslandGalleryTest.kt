@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.OvalShape
@@ -21,14 +22,23 @@ import dev.island.model.IslandMode
 import dev.island.model.IslandUiState
 import dev.island.model.MediaPayload
 import dev.island.model.PriorityClass
+import dev.island.model.WaveformStyle
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import kotlin.math.hypot
 
 /**
- * Renders every island layout with sample content into PNGs (app-specific external storage) so the designs can be
- * reviewed without placing real calls or playing music. Review is visual; the test only checks that files were written.
+ * Renders every island activity in each layout it can take (compact, minimal, expanded, split, stack) plus display
+ * options, into PNGs grouped by category under the test app's files dir (`files/gallery/<category>/<name>.png`),
+ * with `gallery/manifest.tsv` describing each image. `scripts/gallery.sh` pulls them and builds an HTML page.
+ *
+ * Sample content is illustrative test data; it is only used for these screenshots.
+ *
+ * Automatic checks per image (failures are listed in the manifest and fail the test):
+ * - nothing visible touches the inside edge of the island, which would mean content is cut off by the shape;
+ * - nothing is drawn under the camera hole in compact layouts, where it would be hidden by the lens.
  */
 @RunWith(AndroidJUnit4::class)
 class IslandGalleryTest {
@@ -36,7 +46,9 @@ class IslandGalleryTest {
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
 
     private val images = object : ImageSource {
-        override fun icon(key: String): Drawable = ShapeDrawable(OvalShape()).apply { paint.color = 0xFF25D366.toInt() }
+        override fun icon(key: String): Drawable = ShapeDrawable(OvalShape()).apply {
+            paint.color = when (key) { "wa" -> 0xFF25D366.toInt(); "tg" -> 0xFF2AABEE.toInt(); "maps" -> 0xFF4285F4.toInt(); else -> 0xFFFF0033.toInt() }
+        }
         override fun image(key: String): Bitmap = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888).also { b ->
             val c = Canvas(b)
             c.drawColor(if (key.startsWith("art")) 0xFF7B4DFF.toInt() else 0xFF5E5CE6.toInt())
@@ -44,90 +56,272 @@ class IslandGalleryTest {
         }
     }
 
-    private fun act(type: ActivityType, title: String, vararg actions: ActivityAction, f: IslandActivity.() -> IslandActivity = { this }) =
-        IslandActivity(id = type.name, type = type, priority = PriorityClass.NOTIFICATION, persistent = true, title = title, actions = actions.toList()).f()
-
     private val now get() = SystemClock.elapsedRealtime()
 
-    private fun samples(): List<Pair<String, IslandUiState>> {
-        val incoming = act(ActivityType.INCOMING_CALL, "Mom",
-            ActivityAction("decline", "Decline", ActionStyle.DESTRUCTIVE, Glyph.PHONE_END),
-            ActivityAction("answer", "Answer", ActionStyle.ACCEPT, Glyph.PHONE)) {
-            copy(subtitle = "mobile", appName = "Phone", glyph = Glyph.PHONE, accent = IslandActivity.GREEN, imageKey = "avatar")
+    private fun act(type: ActivityType, title: String, vararg actions: ActivityAction, f: IslandActivity.() -> IslandActivity = { this }) =
+        IslandActivity(id = "$type:$title", type = type, priority = PriorityClass.NOTIFICATION, persistent = true, title = title, actions = actions.toList()).f()
+
+    // ---------- sample activities, shaped like the real providers build them ----------
+    private val incoming get() = act(ActivityType.INCOMING_CALL, "Mom",
+        ActivityAction("decline", "Decline", ActionStyle.DESTRUCTIVE, Glyph.PHONE_END),
+        ActivityAction("answer", "Answer", ActionStyle.ACCEPT, Glyph.PHONE)) {
+        copy(subtitle = "mobile", appName = "Phone", glyph = Glyph.PHONE, accent = IslandActivity.GREEN, imageKey = "avatar")
+    }
+    private val incomingVoip get() = act(ActivityType.INCOMING_CALL, "Priya Raman",
+        ActivityAction("decline", "Decline", ActionStyle.DESTRUCTIVE, Glyph.PHONE_END),
+        ActivityAction("answer", "Answer", ActionStyle.ACCEPT, Glyph.PHONE)) {
+        copy(subtitle = "WhatsApp voice call", appName = "WhatsApp", iconKey = "wa", glyph = Glyph.PHONE, accent = IslandActivity.GREEN)
+    }
+    private val ongoing get() = act(ActivityType.ONGOING_CALL, "Mom",
+        ActivityAction("mute", "Mute", glyph = Glyph.MIC), ActivityAction("hangup", "End", ActionStyle.DESTRUCTIVE, Glyph.PHONE_END)) {
+        copy(subtitle = "mobile", appName = "Phone", glyph = Glyph.PHONE, accent = IslandActivity.GREEN, chrono = Chrono(zeroAtElapsed = now - 83_000))
+    }
+    private val missed get() = act(ActivityType.MISSED_CALL, "Missed call") {
+        copy(trailing = "Missed", glyph = Glyph.PHONE_MISSED, accent = IslandActivity.RED)
+    }
+    private val note get() = act(ActivityType.NOTIFICATION, "Alex Johnson",
+        ActivityAction("n0", "Reply", needsInput = true), ActivityAction("n1", "Mark as read")) {
+        copy(subtitle = "Are we still on for dinner tonight? I booked the table for 8.", appName = "WhatsApp", iconKey = "wa", sensitive = true)
+    }
+    private val noteShort get() = act(ActivityType.NOTIFICATION, "Team standup") {
+        copy(subtitle = "Moved to 10:30", appName = "Telegram", iconKey = "tg")
+    }
+    private val noteGrouped get() = note.copy(count = 4)
+    private val noteLong get() = act(ActivityType.NOTIFICATION, "Maximilian Alexander Vandenberghe-Christiansen",
+        ActivityAction("n0", "Reply", needsInput = true), ActivityAction("n1", "Mark as read"), ActivityAction("n2", "Archive conversation")) {
+        copy(subtitle = "This is an intentionally very long message that keeps going well past two lines so the island has to " +
+            "ellipsize it instead of growing forever or clipping the last line under the bottom edge.",
+            appName = "Very Long Messaging Application Name", iconKey = "wa")
+    }
+    private val media get() = act(ActivityType.MEDIA, "Blinding Lights") {
+        copy(subtitle = "The Weeknd", appName = "YouTube Music", iconKey = "yt", imageKey = "art",
+            media = MediaPayload(true, 72_000, now, 1f, 200_000, true, true, true))
+    }
+    private val mediaPaused get() = media.copy(media = media.media!!.copy(playing = false))
+    private val mediaLong get() = media.copy(title = "A Song With An Extremely Long Title (Extended Deluxe Remaster 2026)",
+        subtitle = "An Artist Name That Is Also Quite Long feat. Several Guests")
+    private val timer get() = act(ActivityType.TIMER, "Pasta",
+        ActivityAction("pause", "Pause", ActionStyle.PRIMARY, Glyph.PAUSE), ActivityAction("cancel", "Cancel", glyph = Glyph.CLOSE)) {
+        copy(subtitle = "Ends at 7:42 PM", appName = "Timer", glyph = Glyph.TIMER, accent = IslandActivity.ORANGE,
+            chrono = Chrono(zeroAtElapsed = now + 254_000, countDown = true, totalMs = 600_000))
+    }
+    private val timerPaused get() = timer.copy(chrono = Chrono(frozenMs = 254_000, countDown = true, totalMs = 600_000))
+    private val timerDone get() = act(ActivityType.TIMER_DONE, "Pasta", ActivityAction("stop", "Stop", ActionStyle.PRIMARY)) {
+        copy(subtitle = "Timer done", appName = "Timer", glyph = Glyph.TIMER, accent = IslandActivity.ORANGE, chrono = Chrono(frozenMs = 0))
+    }
+    private val stopwatch get() = act(ActivityType.STOPWATCH, "Stopwatch",
+        ActivityAction("sw-lap", "Lap"), ActivityAction("sw-pause", "Pause", ActionStyle.PRIMARY, Glyph.PAUSE)) {
+        copy(appName = "Stopwatch", glyph = Glyph.STOPWATCH, accent = IslandActivity.ORANGE, chrono = Chrono(zeroAtElapsed = now - 3_675_000))
+    }
+    private val meeting get() = act(ActivityType.COUNTDOWN, "Design review") {
+        copy(subtitle = "Starts soon", appName = "Calendar", glyph = Glyph.CALENDAR,
+            chrono = Chrono(zeroAtElapsed = now + 420_000, countDown = true, totalMs = 900_000), sensitive = true)
+    }
+    private val charging get() = act(ActivityType.CHARGING, "Charging · 31°C") { copy(glyph = Glyph.BOLT, accent = IslandActivity.GREEN, progress = 0.64f, trailing = "64%", appName = "Battery") }
+    private val full get() = act(ActivityType.CHARGING, "Fully charged") { copy(glyph = Glyph.CHECK, accent = IslandActivity.GREEN, progress = 1f, trailing = "100%") }
+    private val lowBattery get() = act(ActivityType.BATTERY, "Low battery") { copy(glyph = Glyph.BATTERY, accent = IslandActivity.RED, progress = 0.12f, trailing = "12%") }
+    private val unplugged get() = act(ActivityType.BATTERY, "Unplugged") { copy(glyph = Glyph.BATTERY, accent = IslandActivity.GRAY, progress = 0.64f, trailing = "64%") }
+    private val saver get() = act(ActivityType.SYSTEM, "Battery saver on") { copy(glyph = Glyph.LEAF, accent = IslandActivity.YELLOW) }
+    private val bt get() = act(ActivityType.BLUETOOTH, "Nothing Ear (2)") { copy(subtitle = "Connected", glyph = Glyph.HEADPHONES, trailing = "80%", appName = "Bluetooth") }
+    private val btOff get() = act(ActivityType.BLUETOOTH, "Nothing Ear (2)") { copy(subtitle = "Disconnected", glyph = Glyph.BLUETOOTH, trailing = "Off", appName = "Bluetooth", accent = IslandActivity.GRAY) }
+    private val audioOut get() = act(ActivityType.SYSTEM, "USB-C headphones") { copy(trailing = "Audio", glyph = Glyph.SPEAKER) }
+    private val nav get() = act(ActivityType.NAVIGATION, "200 m", ActivityAction("n0", "Exit navigation")) {
+        copy(subtitle = "Turn right onto MG Road", appName = "Maps", iconKey = "maps", trailing = "12 min", glyph = Glyph.NAV_ARROW)
+    }
+    private val screenRec get() = act(ActivityType.RECORDING, "Screen recording") { copy(glyph = Glyph.SCREEN_RECORD, accent = IslandActivity.RED, chrono = Chrono(zeroAtElapsed = now - 42_000)) }
+    private val mic get() = act(ActivityType.RECORDING, "Microphone in use") { copy(subtitle = "An app is recording audio", glyph = Glyph.MIC, accent = IslandActivity.ORANGE, chrono = Chrono(zeroAtElapsed = now - 9_000)) }
+    private val download get() = act(ActivityType.LIVE, "report-final.pdf", ActivityAction("cancel", "Cancel")) {
+        copy(subtitle = "2.4 MB of 6.1 MB", appName = "Chrome", iconKey = "chrome", glyph = Glyph.DOWNLOAD, progress = 0.39f, trailing = "39%")
+    }
+    private val upload get() = act(ActivityType.LIVE, "Uploading 3 photos") { copy(subtitle = "Google Photos", appName = "Photos", iconKey = "photos", progress = 0.8f, trailing = "80%") }
+    private val delivery get() = act(ActivityType.LIVE, "Order on the way") { copy(subtitle = "Arriving in 12 minutes", appName = "Delivery app", iconKey = "food", trailing = "12 min") }
+    private val torch get() = act(ActivityType.SYSTEM, "Flashlight", ActivityAction("torch-off", "Turn off", ActionStyle.PRIMARY)) { copy(trailing = "On", glyph = Glyph.FLASHLIGHT, accent = IslandActivity.YELLOW) }
+    private val silent get() = act(ActivityType.SYSTEM, "Silent") { copy(trailing = "Silent", glyph = Glyph.BELL_OFF, accent = IslandActivity.ORANGE) }
+    private val ring get() = act(ActivityType.SYSTEM, "Ring") { copy(trailing = "Ring", glyph = Glyph.BELL) }
+    private val vibrate get() = act(ActivityType.SYSTEM, "Vibrate") { copy(trailing = "Vibrate", glyph = Glyph.VIBRATE) }
+    private val dnd get() = act(ActivityType.SYSTEM, "Do Not Disturb") { copy(trailing = "On", glyph = Glyph.MOON, accent = 0xFF8E7CFF) }
+    private val wifiOff get() = act(ActivityType.SYSTEM, "Offline") { copy(trailing = "No network", glyph = Glyph.WIFI_OFF, accent = IslandActivity.GRAY) }
+    private val wifiOn get() = act(ActivityType.SYSTEM, "Wi-Fi") { copy(trailing = "Connected", glyph = Glyph.WIFI) }
+    private val unlocked get() = act(ActivityType.AUTH, "Unlocked") { copy(glyph = Glyph.UNLOCK, accent = IslandActivity.GREEN) }
+    private val authFailed get() = act(ActivityType.AUTH, "Not recognised") { copy(glyph = Glyph.FINGERPRINT, accent = IslandActivity.RED, trailing = "Try again") }
+    private val error get() = act(ActivityType.ERROR, "Notification access off") { copy(glyph = Glyph.ERROR, accent = IslandActivity.RED) }
+
+    private class Shot(val category: String, val name: String, val description: String, val state: IslandUiState, val config: RenderConfig = RenderConfig())
+
+    private fun shots(): List<Shot> {
+        val out = ArrayList<Shot>()
+        fun three(cat: String, label: String, a: IslandActivity, expandedMode: IslandMode = IslandMode.EXPANDED, compactMode: IslandMode = IslandMode.COMPACT) {
+            out += Shot(cat, "${label}_compact", "$label, compact", IslandUiState(mode = compactMode, primary = a))
+            out += Shot(cat, "${label}_minimal", "$label, minimal", IslandUiState(mode = IslandMode.MINIMAL, primary = a))
+            out += Shot(cat, "${label}_expanded", "$label, expanded", IslandUiState(mode = expandedMode, primary = a, expanded = true))
         }
-        val ongoing = act(ActivityType.ONGOING_CALL, "Mom",
-            ActivityAction("hangup", "End", ActionStyle.DESTRUCTIVE, Glyph.PHONE_END)) {
-            copy(subtitle = "mobile", appName = "Phone", glyph = Glyph.PHONE, accent = IslandActivity.GREEN, chrono = Chrono(zeroAtElapsed = now - 83_000))
+        out += Shot("core", "idle", "Idle pill", IslandUiState(mode = IslandMode.IDLE))
+        out += Shot("core", "error", "Error state (a dependency is broken)", IslandUiState(mode = IslandMode.ERROR, primary = error))
+
+        three("calls", "incoming", incoming, IslandMode.INTERACTIVE)
+        three("calls", "incoming_voip", incomingVoip, IslandMode.INTERACTIVE)
+        three("calls", "ongoing", ongoing)
+        three("calls", "missed", missed, IslandMode.NOTIFICATION)
+
+        three("music", "playing", media)
+        three("music", "paused", mediaPaused)
+        three("music", "long_text", mediaLong)
+        out += Shot("music", "playing_bars_waveform", "Bars waveform style", IslandUiState(mode = IslandMode.COMPACT, primary = media), RenderConfig(waveform = WaveformStyle.BARS))
+        out += Shot("music", "no_progress", "Expanded without progress bar", IslandUiState(mode = IslandMode.EXPANDED, primary = media, expanded = true), RenderConfig(showProgress = false))
+
+        out += Shot("notifications", "message", "Message preview", IslandUiState(mode = IslandMode.NOTIFICATION, primary = note, expanded = true))
+        out += Shot("notifications", "message_queued", "Preview with more queued", IslandUiState(mode = IslandMode.NOTIFICATION, primary = noteShort, expanded = true, queued = 2))
+        out += Shot("notifications", "message_grouped", "Grouped (4 messages)", IslandUiState(mode = IslandMode.NOTIFICATION, primary = noteGrouped, expanded = true))
+        out += Shot("notifications", "message_long", "Long sender, app and body text", IslandUiState(mode = IslandMode.NOTIFICATION, primary = noteLong, expanded = true))
+        out += Shot("notifications", "message_redacted", "Lock screen: content redacted", IslandUiState(mode = IslandMode.NOTIFICATION, primary = note, expanded = true, redact = true, locked = true))
+        out += Shot("notifications", "message_no_actions", "Actions hidden in settings", IslandUiState(mode = IslandMode.NOTIFICATION, primary = note, expanded = true), RenderConfig(showActions = false))
+        three("notifications", "short", noteShort, IslandMode.NOTIFICATION)
+
+        three("timers", "timer", timer)
+        three("timers", "timer_paused", timerPaused)
+        three("timers", "timer_done", timerDone, IslandMode.INTERACTIVE)
+        three("timers", "stopwatch_hours", stopwatch)
+        three("timers", "meeting_countdown", meeting)
+        out += Shot("timers", "timer_plain_digits", "Dot-matrix digits off", IslandUiState(mode = IslandMode.EXPANDED, primary = timer, expanded = true), RenderConfig(dotDigits = false))
+
+        out += Shot("battery", "charging", "Charging animation", IslandUiState(mode = IslandMode.CHARGING, primary = charging))
+        three("battery", "charging", charging)
+        three("battery", "fully_charged", full)
+        three("battery", "low", lowBattery, IslandMode.NOTIFICATION)
+        three("battery", "unplugged", unplugged)
+        three("battery", "saver", saver)
+
+        three("bluetooth", "connected", bt)
+        three("bluetooth", "disconnected", btOff)
+        three("bluetooth", "audio_output", audioOut)
+
+        three("navigation", "turn", nav)
+
+        three("recording", "screen", screenRec)
+        three("recording", "microphone", mic)
+
+        three("live", "download", download)
+        three("live", "upload", upload)
+        three("live", "delivery", delivery)
+
+        three("system", "flashlight", torch)
+        three("system", "silent", silent)
+        three("system", "ring", ring)
+        three("system", "vibrate", vibrate)
+        three("system", "dnd", dnd)
+        three("system", "offline", wifiOff)
+        three("system", "wifi", wifiOn)
+
+        three("auth", "unlocked", unlocked)
+        three("auth", "failed", authFailed)
+
+        fun dual(name: String, a: IslandActivity, b: IslandActivity) {
+            out += Shot("multiple", "split_$name", "Split: ${a.type} + ${b.type}", IslandUiState(mode = IslandMode.DUAL, primary = a, secondary = b, stack = listOf(a, b)))
         }
-        val note = act(ActivityType.NOTIFICATION, "Alex Johnson", ActivityAction("n0", "Reply", needsInput = true), ActivityAction("n1", "Mark as read")) {
-            copy(subtitle = "Are we still on for dinner tonight? I booked the table for 8.", appName = "WhatsApp", iconKey = "wa")
-        }
-        val media = act(ActivityType.MEDIA, "Blinding Lights") {
-            copy(subtitle = "The Weeknd", appName = "YouTube Music", iconKey = "yt", imageKey = "art",
-                media = MediaPayload(true, 72_000, now, 1f, 200_000, true, true, true))
-        }
-        val timer = act(ActivityType.TIMER, "Pasta",
-            ActivityAction("pause", "Pause", ActionStyle.PRIMARY), ActivityAction("cancel", "Cancel")) {
-            copy(subtitle = "Ends at 7:42 PM", appName = "Timer", glyph = Glyph.TIMER, accent = IslandActivity.ORANGE,
-                chrono = Chrono(zeroAtElapsed = now + 254_000, countDown = true, totalMs = 600_000))
-        }
-        val stopwatch = act(ActivityType.STOPWATCH, "Stopwatch",
-            ActivityAction("sw-lap", "Lap"), ActivityAction("sw-pause", "Pause", ActionStyle.PRIMARY)) {
-            copy(appName = "Stopwatch", glyph = Glyph.STOPWATCH, accent = IslandActivity.ORANGE, chrono = Chrono(zeroAtElapsed = now - 75_000))
-        }
-        val charging = act(ActivityType.CHARGING, "Charging") { copy(glyph = Glyph.BOLT, accent = IslandActivity.GREEN, progress = 0.64f, trailing = "64%", appName = "Battery") }
-        val bt = act(ActivityType.BLUETOOTH, "Nothing Ear (2)") { copy(subtitle = "Connected", glyph = Glyph.HEADPHONES, trailing = "80%", appName = "Bluetooth") }
-        val nav = act(ActivityType.NAVIGATION, "200 m", ActivityAction("n0", "Exit navigation")) {
-            copy(subtitle = "Turn right onto MG Road", appName = "Maps", iconKey = "maps", trailing = "12 min")
-        }
-        val stack = listOf(timer, media, stopwatch)
-        fun st(mode: IslandMode, p: IslandActivity?, expanded: Boolean = false) = IslandUiState(mode = mode, primary = p, expanded = expanded)
-        return listOf(
-            "01_idle" to st(IslandMode.IDLE, null),
-            "02_incoming_compact" to st(IslandMode.COMPACT, incoming),
-            "03_incoming_expanded" to st(IslandMode.INTERACTIVE, incoming, true),
-            "04_call_compact" to st(IslandMode.COMPACT, ongoing),
-            "05_call_expanded" to st(IslandMode.EXPANDED, ongoing, true),
-            "06_notification" to st(IslandMode.NOTIFICATION, note, true),
-            "07_media_compact" to st(IslandMode.COMPACT, media),
-            "08_media_expanded" to st(IslandMode.EXPANDED, media, true),
-            "09_timer_compact" to st(IslandMode.COMPACT, timer),
-            "10_timer_expanded" to st(IslandMode.EXPANDED, timer, true),
-            "11_stopwatch_expanded" to st(IslandMode.EXPANDED, stopwatch, true),
-            "12_charging" to st(IslandMode.CHARGING, charging),
-            "13_bluetooth" to st(IslandMode.COMPACT, bt),
-            "14_nav_expanded" to st(IslandMode.EXPANDED, nav, true),
-            "15_dual" to IslandUiState(mode = IslandMode.DUAL, primary = timer, secondary = media, stack = listOf(timer, media)),
-            "16_stack" to IslandUiState(mode = IslandMode.EXPANDED, primary = timer, stack = stack, showingStack = true),
-        )
+        dual("timer_music", timer, media)
+        dual("call_music", ongoing, media)
+        dual("nav_charging", nav, charging)
+        dual("timer_stopwatch", timer, stopwatch)
+        dual("recording_nav", screenRec, nav)
+        out += Shot("multiple", "multiple_badge", "Three or more: bubble and count badge",
+            IslandUiState(mode = IslandMode.MULTIPLE, primary = nav, secondary = media, stack = listOf(nav, media, timer, download)))
+        out += Shot("multiple", "multiple_badge_no_red", "Badge with red accent off",
+            IslandUiState(mode = IslandMode.MULTIPLE, primary = nav, secondary = media, stack = listOf(nav, media, timer, download)), RenderConfig(alertAccent = null))
+        out += Shot("multiple", "stack_list", "Expanded activity stack",
+            IslandUiState(mode = IslandMode.EXPANDED, primary = timer, stack = listOf(incoming, nav, timer, media, download), showingStack = true))
+        out += Shot("multiple", "incoming_over_music", "Incoming call interrupting music",
+            IslandUiState(mode = IslandMode.INTERACTIVE, primary = incoming, secondary = media, stack = listOf(incoming, media), expanded = true))
+
+        out += Shot("options", "outline", "Outline on", IslandUiState(mode = IslandMode.COMPACT, primary = media), RenderConfig(outline = true))
+        out += Shot("options", "scale_large", "Size scale 1.2", IslandUiState(mode = IslandMode.COMPACT, primary = timer), RenderConfig(scale = 1.2f))
+        out += Shot("options", "scale_small", "Size scale 0.85", IslandUiState(mode = IslandMode.COMPACT, primary = timer), RenderConfig(scale = 0.85f))
+        out += Shot("options", "red_accent_off_recording", "Red accent off: recording", IslandUiState(mode = IslandMode.EXPANDED, primary = screenRec, expanded = true), RenderConfig(alertAccent = null))
+        out += Shot("options", "reduced_motion_charging", "Reduced motion: charging (static)", IslandUiState(mode = IslandMode.CHARGING, primary = charging), RenderConfig(reducedMotion = true))
+        out += Shot("options", "reduced_motion_call", "Reduced motion: incoming call (static ring)", IslandUiState(mode = IslandMode.INTERACTIVE, primary = incoming, expanded = true), RenderConfig(reducedMotion = true))
+        out += Shot("options", "wide_margin", "Expanded margin 24 dp", IslandUiState(mode = IslandMode.NOTIFICATION, primary = note, expanded = true), RenderConfig(expandedMarginDp = 24))
+        out += Shot("options", "landscape", "Landscape (alerts only)", IslandUiState(mode = IslandMode.NOTIFICATION, primary = noteShort, expanded = true, landscape = true))
+        return out
     }
 
     @Test
     fun renderGallery() {
-        val out = File(ctx.getExternalFilesDir(null), "gallery").apply { deleteRecursively(); mkdirs() }
+        val root = File(ctx.filesDir, "gallery").apply { deleteRecursively(); mkdirs() }
         // Nothing Phone (2a): 1084 x 2412 px, camera at (540, 62), r = 29 px.
-        val w = 1084; val h = 900
+        val w = 1084; val h = 1000
+        val geometry = CutoutGeometry(540.25f, 62.25f, 29.25f, w, 2412, true)
+        val manifest = StringBuilder("category\tname\tdescription\tissues\n")
+        val failures = ArrayList<String>()
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            for ((name, state) in samples()) {
+            for (shot in shots()) {
                 val v = IslandRenderer(ctx, images)
                 v.screenSpace = false
-                v.geometry = CutoutGeometry(540.25f, 62.25f, 29.25f, w, 2412, true)
+                v.config = shot.config
+                v.geometry = if (shot.state.landscape) CutoutGeometry(62.25f, 540.25f, 29.25f, 2412, w, true) else geometry
                 v.maxHalfWidth = 226.7f
-                v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-                v.layout(0, 0, w, h)
-                v.show(state)
-                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                // Measured on the phone: clock ends at x=147, icons start at x=781 (camera at 540).
+                v.maxLeftWidth = 540.25f - 147f - 16f
+                val vw = if (shot.state.landscape) 2412 else w
+                v.measure(View.MeasureSpec.makeMeasureSpec(vw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                v.layout(0, 0, vw, h)
+                v.show(shot.state)
+                val bmp = Bitmap.createBitmap(vw, h, Bitmap.Config.ARGB_8888)
                 val c = Canvas(bmp)
-                c.drawColor(0xFFE9E9EE.toInt())
-                // Status bar reference: clock on the left, icons on the right.
-                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 40f }
-                c.drawText("9:41", 60f, 78f, p)
-                c.drawText("▂▄▆ 84%", 800f, 78f, p)
+                c.drawColor(BG)
                 v.draw(c)
-                File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                val issues = check(bmp, v.shapeBounds(), geometry, shot.state)
+                // Status bar reference drawn after the checks: clock on the left, icons on the right.
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 40f }
+                if (!shot.state.landscape) { c.drawText("9:41", 60f, 78f, p); c.drawText("▂▄▆ 84%", 860f, 78f, p) }
+                val dir = File(root, shot.category).apply { mkdirs() }
+                File(dir, "${shot.name}.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 bmp.recycle()
+                manifest.append("${shot.category}\t${shot.name}\t${shot.description}\t${issues.joinToString("; ")}\n")
+                if (issues.isNotEmpty()) failures += "${shot.category}/${shot.name}: ${issues.joinToString("; ")}"
             }
         }
-        assertTrue(out.list()!!.isNotEmpty())
+        File(root, "manifest.tsv").writeText(manifest.toString())
+        assertTrue("Layout problems:\n" + failures.joinToString("\n"), failures.isEmpty())
     }
+
+    /** Pixel checks on the island drawn over a flat background, before any reference text is added. */
+    private fun check(bmp: Bitmap, shapes: List<RectF>, g: CutoutGeometry, s: IslandUiState): List<String> {
+        val issues = ArrayList<String>()
+        val main = shapes.firstOrNull() ?: return issues
+        // 1. Visible content touching the inside edge of the main shape (= cut off by the rounded clip).
+        val band = 3
+        // Only the straight top and bottom edges, between the rounded ends.
+        // Same radius the renderer uses: capsule ends, or Apple's 44 pt corners on expanded cards (plus a margin).
+        val pt = minOf(g.screenW, g.screenH) / 393f
+        val corner = minOf(main.height() / 2f, 44f * pt) + 4f
+        val x0 = (main.left + corner).toInt(); val x1 = (main.right - corner).toInt()
+        var edgeHits = 0
+        for (x in x0 until x1 step 2) {
+            for (dy in 2..band) {
+                if (bright(bmp, x, (main.top + dy).toInt())) edgeHits++
+                if (bright(bmp, x, (main.bottom - 1 - dy).toInt())) edgeHits++
+            }
+        }
+        if (edgeHits > 4) issues += "content touches top/bottom edge ($edgeHits px)"
+        // 2. Content under the camera hole (it would be hidden by the lens). Portrait only.
+        if (!s.landscape && main.contains(g.cx, g.cy)) {
+            var hidden = 0
+            val rr = g.r - 2
+            for (y in (g.cy - rr).toInt()..(g.cy + rr).toInt()) for (x in (g.cx - rr).toInt()..(g.cx + rr).toInt()) {
+                if (hypot(x - g.cx, y - g.cy) <= rr && bright(bmp, x, y)) hidden++
+            }
+            if (hidden > 6) issues += "content under the camera ($hidden px)"
+        }
+        return issues
+    }
+
+    private fun dp(v: Float) = v * ctx.resources.displayMetrics.density
+
+    /** True for a pixel that is clearly not the black island surface. */
+    private fun bright(b: Bitmap, x: Int, y: Int): Boolean {
+        if (x !in 0 until b.width || y !in 0 until b.height) return false
+        val p = b.getPixel(x, y)
+        return Color.red(p) + Color.green(p) + Color.blue(p) > 3 * 70
+    }
+
+    private companion object { const val BG = 0xFFE9E9EE.toInt() }
 }

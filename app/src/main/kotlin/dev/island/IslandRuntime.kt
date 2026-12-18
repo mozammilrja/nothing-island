@@ -1,5 +1,8 @@
 package dev.island
 
+import dev.island.overlay.IslandPalette
+import dev.island.model.ThemeResolver
+import android.content.res.Configuration
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -174,6 +177,9 @@ class IslandRuntime @Inject constructor(
     fun post(a: IslandActivity) = sink.post(a)
     fun counters() = (orchestrator?.postedCount ?: 0) to (orchestrator?.droppedCount ?: 0)
 
+    private fun systemDark() =
+        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
     fun renderConfig(s: IslandSettings): RenderConfig {
         val power = context.getSystemService(PowerManager::class.java)
         val saver = s.lowPowerAnimations && power.isPowerSaveMode
@@ -181,7 +187,13 @@ class IslandRuntime @Inject constructor(
             scale = s.sizeScale,
             expandedMarginDp = s.expandedMarginDp,
             outline = s.outline || s.highContrast,
-            redAccent = s.redAccent,
+            alertAccent = ThemeResolver.alertAccent(s)?.toInt(),
+            expandedPalette = when (ThemeResolver.islandCard(s, systemDark())) {
+                ThemeResolver.Card.BLACK -> IslandPalette.Black
+                ThemeResolver.Card.DARK -> IslandPalette.Dark
+                ThemeResolver.Card.LIGHT -> IslandPalette.Light
+                ThemeResolver.Card.HIGH_CONTRAST -> IslandPalette.HighContrast
+            },
             dotDigits = s.dotMatrixDigits,
             reducedMotion = s.reducedMotion || !ValueAnimator.areAnimatorsEnabled(),
             bounciness = if (saver) 0f else s.bounciness,
@@ -270,6 +282,18 @@ class IslandRuntime @Inject constructor(
         val p = providers.firstOrNull { it.owns(activityId) } ?: return false
         return p.onAction(activityId, actionId, text) == ActionResult.Done
     }
+
+    /**
+     * Shows the system's reason after the in-app biometric prompt ends with an error (lockout, no hardware).
+     * Only real BiometricPrompt results reach here; the island is hidden while the prompt itself is on screen.
+     */
+    fun showAuthenticationError(reason: String) = post(
+        IslandActivity(
+            id = "app:auth", type = ActivityType.AUTH, priority = PriorityClass.BACKGROUND, persistent = false,
+            title = reason.ifBlank { "Authentication unavailable" }, glyph = Glyph.FINGERPRINT, accent = IslandActivity.RED,
+            timeoutMs = 2_500, origin = IslandActivity.Origin.NATIVE,
+        )
+    )
 
     /** Shows the unlock animation after the in-app biometric lock succeeds. */
     fun showAuthenticated() = post(

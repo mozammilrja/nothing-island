@@ -118,7 +118,10 @@ fun PreviewScreen(vm: AppViewModel, back: () -> Unit) {
                         listener = object : IslandRenderer.Listener {
                             override fun onWindow(screenRect: android.graphics.Rect, touchable: Boolean) {}
                             override fun onGesture(gesture: dev.island.model.Gesture, target: dev.island.model.IslandActivity?, zone: String?) {
-                                vm.runtime.onGesture(gesture, target, zone)
+                                val fx = vm.runtime.onGesture(gesture, target, zone)
+                                val service = IslandAccessibilityService.instance
+                                if (service != null) service.perform(fx)
+                                else if (fx is dev.island.HostEffect.Launch) runCatching { fx.intent.send() }
                             }
                         }
                     } },

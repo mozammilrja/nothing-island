@@ -1,5 +1,6 @@
 package dev.island
 
+import android.animation.ValueAnimator
 import android.accessibilityservice.AccessibilityService
 import android.app.ActivityOptions
 import android.app.KeyguardManager
@@ -96,6 +97,11 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         scope = s
         s.launch { runtime.state.collect { render(it) } }
         s.launch { runtime.settings.collectLatest { applySettings(it) } }
+        // "Remove animations" in system settings switches the island to reduced motion right away (Android 13+).
+        if (Build.VERSION.SDK_INT >= 33) {
+            val l = ValueAnimator.DurationScaleChangeListener { main.post { applySettings(runtime.settings.value) } }
+            if (ValueAnimator.registerDurationScaleChangeListener(l)) durationScaleListener = l
+        }
         main.postDelayed(healthCheck, 30_000)
         Log.i(TAG, "connected")
     }
@@ -201,7 +207,12 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         if (runtime.settings.value.haptics && zone != "outside") {
             haptic(if (gesture == Gesture.LONG_PRESS) VibrationEffect.Composition.PRIMITIVE_CLICK else VibrationEffect.Composition.PRIMITIVE_TICK)
         }
-        when (val fx = runtime.onGesture(gesture, target, zone)) {
+        perform(runtime.onGesture(gesture, target, zone))
+    }
+
+    /** Carries out what a gesture asked for; also used by the in-app live preview so it behaves like the island. */
+    fun perform(fx: HostEffect?) {
+        when (fx) {
             is HostEffect.Launch -> send(fx.intent)
             is HostEffect.LaunchApp -> packageManager.getLaunchIntentForPackage(fx.packageName)?.let {
                 runCatching { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -308,12 +319,20 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         val margin = 6 * resources.displayMetrics.density
         val half = minOf(cx - left, right - cx) - margin
         val limit = if (half > 0 && (left > 0f || right < Float.MAX_VALUE)) half else Float.MAX_VALUE
+        val leftLimit = if (left > 0f) cx - left - margin else limit
+        v.maxLeftWidth = leftLimit
         if (kotlin.math.abs(limit - v.maxHalfWidth) > 2f) { Log.i(TAG, "status bar clear: left=$left right=$right visited=$visited half=$limit"); v.maxHalfWidth = limit }
     }
 
     override fun onInterrupt() {}
 
+    /** Held as Any so the API 33 listener type is only touched on Android 13+. */
+    private var durationScaleListener: Any? = null
+
     override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33) (durationScaleListener as? ValueAnimator.DurationScaleChangeListener)?.let {
+            ValueAnimator.unregisterDurationScaleChangeListener(it)
+        }
         instance = null
         scope?.cancel()
         main.removeCallbacksAndMessages(null)

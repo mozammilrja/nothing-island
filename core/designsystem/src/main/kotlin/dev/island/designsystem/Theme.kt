@@ -1,5 +1,12 @@
 package dev.island.designsystem
 
+import dev.island.model.ThemeResolver
+import dev.island.model.ThemeMode
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -14,19 +21,36 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
+/** Central colour tokens (spec section 32). Screens use MaterialTheme roles; these feed the schemes below. */
 object IslandColors {
     val Black = Color(0xFF000000)
-    val Surface = Color(0xFF111111)
-    val SurfaceHigh = Color(0xFF1C1C1C)
-    val Outline = Color(0xFF2E2E2E)
     val White = Color(0xFFFFFFFF)
-    val Gray = Color(0xFF8E8E93)
+    val Gray = Color(0xFF858585)
+    /** Nothing red: the default accent. */
     val Red = Color(0xFFD71921)
-    val Paper = Color(0xFFF2F2F0)
-    val PaperHigh = Color(0xFFFFFFFF)
-    val Ink = Color(0xFF111111)
+    // Semantic
     val Green = Color(0xFF34C759)
     val Orange = Color(0xFFFF9F0A)
+    val Success get() = Green
+    val Warning get() = Orange
+    val Error get() = Red
+
+    // Dark
+    val DarkBackground = Color(0xFF101010)
+    val DarkSurface = Color(0xFF181818)
+    val DarkElevated = Color(0xFF242424)
+    val DarkSecondaryText = Color(0xFFB3B3B3)
+    val DarkBorder = Color(0xFF333333)
+    // AMOLED
+    val AmoledSurface = Color(0xFF0D0D0D)
+    val AmoledElevated = Color(0xFF171717)
+    // Light
+    val LightBackground = Color(0xFFF5F5F5)
+    val LightSurface = Color(0xFFFFFFFF)
+    val LightElevated = Color(0xFFEDEDED)
+    val Ink = Color(0xFF111111)
+    val LightSecondaryText = Color(0xFF555555)
+    val LightBorder = Color(0xFFD9D9D9)
 }
 
 /** Dot-matrix display face (Doto, SIL Open Font License). */
@@ -39,45 +63,62 @@ val DotMatrix = FontFamily(
     ),
 )
 
-private val DarkScheme = darkColorScheme(
+private fun darkScheme(accent: Color, background: Color, surface: Color, elevated: Color) = darkColorScheme(
     primary = IslandColors.White,
     onPrimary = IslandColors.Black,
-    secondary = IslandColors.Red,
-    onSecondary = IslandColors.White,
-    tertiary = IslandColors.Red,
-    background = IslandColors.Black,
+    secondary = accent,
+    onSecondary = if (accent.luminance() > 0.5f) IslandColors.Black else IslandColors.White,
+    tertiary = accent,
+    background = background,
     onBackground = IslandColors.White,
-    surface = IslandColors.Black,
+    surface = background,
     onSurface = IslandColors.White,
-    surfaceVariant = IslandColors.Surface,
-    onSurfaceVariant = IslandColors.Gray,
-    surfaceContainer = IslandColors.Surface,
-    surfaceContainerHigh = IslandColors.SurfaceHigh,
-    surfaceContainerHighest = IslandColors.SurfaceHigh,
-    outline = IslandColors.Outline,
-    outlineVariant = IslandColors.Outline,
-    error = IslandColors.Red,
+    surfaceVariant = surface,
+    onSurfaceVariant = IslandColors.DarkSecondaryText,
+    surfaceContainer = surface,
+    surfaceContainerHigh = elevated,
+    surfaceContainerHighest = elevated,
+    outline = IslandColors.DarkBorder,
+    outlineVariant = IslandColors.DarkBorder,
+    error = IslandColors.Error,
 )
 
-private val LightScheme = lightColorScheme(
+private fun lightScheme(accent: Color) = lightColorScheme(
     primary = IslandColors.Ink,
     onPrimary = IslandColors.White,
-    secondary = IslandColors.Red,
-    onSecondary = IslandColors.White,
-    tertiary = IslandColors.Red,
-    background = IslandColors.Paper,
+    secondary = accent,
+    onSecondary = if (accent.luminance() > 0.5f) IslandColors.Black else IslandColors.White,
+    tertiary = accent,
+    background = IslandColors.LightBackground,
     onBackground = IslandColors.Ink,
-    surface = IslandColors.Paper,
+    surface = IslandColors.LightBackground,
     onSurface = IslandColors.Ink,
-    surfaceVariant = IslandColors.PaperHigh,
-    onSurfaceVariant = Color(0xFF6B6B6B),
-    surfaceContainer = IslandColors.PaperHigh,
-    surfaceContainerHigh = Color(0xFFE6E6E3),
-    surfaceContainerHighest = Color(0xFFE6E6E3),
-    outline = Color(0xFFD0D0CC),
-    outlineVariant = Color(0xFFD0D0CC),
-    error = IslandColors.Red,
+    surfaceVariant = IslandColors.LightSurface,
+    onSurfaceVariant = IslandColors.LightSecondaryText,
+    surfaceContainer = IslandColors.LightSurface,
+    surfaceContainerHigh = IslandColors.LightElevated,
+    surfaceContainerHighest = IslandColors.LightElevated,
+    outline = IslandColors.LightBorder,
+    outlineVariant = IslandColors.LightBorder,
+    error = IslandColors.Error,
 )
+
+/** Resolves the app colour scheme for a theme mode (see ThemeResolver for the light/dark decision). */
+@Composable
+fun islandColorScheme(mode: ThemeMode, dark: Boolean, customAccent: Color): ColorScheme {
+    val ctx = LocalContext.current
+    return when (mode) {
+        // Wallpaper colours from the system (Android 12+), with Nothing's black and white surfaces kept for contrast.
+        ThemeMode.DYNAMIC -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        ThemeMode.AMOLED -> darkScheme(IslandColors.Red, IslandColors.Black, IslandColors.AmoledSurface, IslandColors.AmoledElevated)
+        ThemeMode.MONOCHROME -> if (dark) darkScheme(IslandColors.White, IslandColors.Black, IslandColors.AmoledSurface, IslandColors.AmoledElevated)
+            else lightScheme(IslandColors.Ink)
+        ThemeMode.CUSTOM -> if (dark) darkScheme(customAccent, IslandColors.DarkBackground, IslandColors.DarkSurface, IslandColors.DarkElevated)
+            else lightScheme(customAccent)
+        ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK -> if (dark) darkScheme(IslandColors.Red, IslandColors.DarkBackground, IslandColors.DarkSurface, IslandColors.DarkElevated)
+            else lightScheme(IslandColors.Red)
+    }
+}
 
 private fun typography(scale: Float): Typography {
     val base = Typography()
@@ -98,13 +139,26 @@ private fun typography(scale: Float): Typography {
     )
 }
 
-/** App theme. [dark] null follows the system. */
+/**
+ * App theme. [mode] picks the palette; light/dark comes from [ThemeResolver] so the app and the island agree.
+ * Text scales with the system font size, plus [largeText].
+ */
 @Composable
-fun IslandTheme(dark: Boolean? = null, largeText: Boolean = false, content: @Composable () -> Unit) {
-    val useDark = dark ?: isSystemInDarkTheme()
+fun IslandTheme(
+    mode: ThemeMode = ThemeMode.SYSTEM,
+    customAccent: Long = ThemeResolver.NOTHING_RED,
+    largeText: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val dark = ThemeResolver.isDark(mode, isSystemInDarkTheme())
     MaterialTheme(
-        colorScheme = if (useDark) DarkScheme else LightScheme,
+        colorScheme = islandColorScheme(mode, dark, Color(customAccent)),
         typography = typography(if (largeText) 1.15f else 1f),
         content = content,
     )
 }
+
+/** Compatibility overload for previews and tests that only need light or dark. */
+@Composable
+fun IslandTheme(dark: Boolean, largeText: Boolean = false, content: @Composable () -> Unit) =
+    IslandTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT, largeText = largeText, content = content)

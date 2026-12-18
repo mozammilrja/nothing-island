@@ -1,5 +1,6 @@
 package dev.island
 
+import androidx.compose.ui.graphics.toArgb
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
@@ -36,7 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.island.designsystem.IslandTheme
 import dev.island.designsystem.PillButton
-import dev.island.model.ThemeMode
+import dev.island.model.ThemeResolver
 import dev.island.ui.IslandNavHost
 
 @AndroidEntryPoint
@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val s = settings ?: return@setContent
-            val isDark = when (s.themeMode) { ThemeMode.SYSTEM -> isSystemInDarkTheme(); ThemeMode.DARK -> true; ThemeMode.LIGHT -> false }
+            val isDark = ThemeResolver.isDark(s.themeMode, isSystemInDarkTheme())
             // Status and navigation bar icons follow the app's theme, not the system's, so they stay readable.
             val view = LocalView.current
             SideEffect {
@@ -63,9 +63,10 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightStatusBars = !isDark
                     isAppearanceLightNavigationBars = !isDark
                 }
-                window.setBackgroundDrawable(ColorDrawable(if (isDark) AndroidColor.BLACK else 0xFFF2F2F0.toInt()))
             }
-            IslandTheme(dark = isDark, largeText = s.largeText) {
+            IslandTheme(s.themeMode, s.customAccent, largeText = s.largeText) {
+                val bg = MaterialTheme.colorScheme.background
+                SideEffect { window.setBackgroundDrawable(ColorDrawable(bg.toArgb())) }
                 val isUnlocked by unlocked
                 Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                     if (s.appLock && !isUnlocked) LockedScreen { authenticate() }
@@ -105,7 +106,13 @@ class MainActivity : ComponentActivity() {
                 unlocked.value = true
                 vm.runtime.showAuthenticated()
             }
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) { prompting = false }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                prompting = false
+                // Cancelling is not a failure; lockout and unavailable hardware are reported as the system worded them.
+                if (errorCode != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED && errorCode != BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
+                    vm.runtime.showAuthenticationError(errString?.toString().orEmpty())
+                }
+            }
         })
     }
 

@@ -24,7 +24,18 @@ enum class Gesture(val label: String) {
     SWIPE_LEFT("Swipe left"), SWIPE_RIGHT("Swipe right"), SWIPE_UP("Swipe up"), SWIPE_DOWN("Swipe down"),
 }
 
-@Serializable enum class ThemeMode { SYSTEM, DARK, LIGHT }
+/** App appearance. Every mode except LIGHT, DARK and AMOLED follows the system's light/dark setting. */
+@Serializable
+enum class ThemeMode(val label: String) {
+    SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark"), AMOLED("AMOLED black"),
+    MONOCHROME("Nothing monochrome"), DYNAMIC("Material You"), CUSTOM("Custom accent"),
+}
+
+/** How expanded island cards are coloured. The compact island is always black around the camera. */
+@Serializable
+enum class IslandAppearance(val label: String) {
+    ALWAYS_BLACK("Always black"), FOLLOW_APP("Follow app theme"), FOLLOW_SYSTEM("Follow system theme"), HIGH_CONTRAST("High contrast"),
+}
 @Serializable enum class WaveformStyle { DOTS, BARS }
 @Serializable enum class AppFilterMode { ALL, ALLOWLIST, BLOCKLIST }
 
@@ -59,6 +70,9 @@ data class IslandSettings(
     val enabled: Boolean = true,
     val onboardingDone: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    /** ARGB accent used by [ThemeMode.CUSTOM] in the app and for island alerts. */
+    val customAccent: Long = 0xFFD71921,
+    val islandAppearance: IslandAppearance = IslandAppearance.ALWAYS_BLACK,
     // Appearance
     val idleVisible: Boolean = true,
     val sizeScale: Float = 1f,

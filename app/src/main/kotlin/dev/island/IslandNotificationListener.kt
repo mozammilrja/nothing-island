@@ -15,6 +15,7 @@ class IslandNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         instance = this
         runtime.notifications.interruptionFilter = currentInterruptionFilter
+        runtime.notifications.requestSnapshot = { instance?.snapshot() }
         runtime.media.connect()
         snapshot()
         runtime.checkHealth()

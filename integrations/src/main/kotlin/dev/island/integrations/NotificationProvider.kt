@@ -60,6 +60,12 @@ class NotificationProvider @Inject constructor(
     private var scope: CoroutineScope? = null
     private var settings = IslandSettings()
     private var rules: Map<String, AppRule> = emptyMap()
+    /**
+     * Set by the notification listener: re-reads every active notification. Called when a setting that decides
+     * which notifications become island activities changes, so items already posted follow the new setting.
+     */
+    var requestSnapshot: (() -> Unit)? = null
+
     /** Current interruption filter, kept up to date by the listener. */
     var interruptionFilter: Int = NotificationManager.INTERRUPTION_FILTER_ALL
 
@@ -83,8 +89,21 @@ class NotificationProvider @Inject constructor(
     override fun start(sink: ActivitySink) {
         this.sink = sink
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { s ->
-            s.launch { settingsRepo.settings.collectLatest { settings = it; publishLive() } }
-            s.launch { rulesDao.observe().collectLatest { list -> rules = list.associateBy { it.packageName } } }
+            s.launch {
+                settingsRepo.settings.collectLatest { new ->
+                    val old = settings
+                    settings = new
+                    if (old.liveSources != new.liveSources || old.appFilterMode != new.appFilterMode ||
+                        old.notificationsEnabled != new.notificationsEnabled) requestSnapshot?.invoke() else publishLive()
+                }
+            }
+            s.launch {
+                rulesDao.observe().collectLatest { list ->
+                    val changed = rules.isNotEmpty() || list.isNotEmpty()
+                    rules = list.associateBy { it.packageName }
+                    if (changed) requestSnapshot?.invoke()
+                }
+            }
         }
     }
 
@@ -126,7 +145,9 @@ class NotificationProvider @Inject constructor(
         val key = sbn.key
 
         classifyLive(sbn)?.let { a ->
-            live[key] = a
+            // The app filter covers live items too; calls are never filtered out.
+            if (a.type == ActivityType.INCOMING_CALL || a.type == ActivityType.ONGOING_CALL || appAllowed(sbn.packageName)) live[key] = a
+            else live.remove(key)
             return
         }
         live.remove(key)
@@ -169,13 +190,17 @@ class NotificationProvider @Inject constructor(
         )
     }
 
-    private fun passesFilters(sbn: StatusBarNotification, ranking: Ranking?): Boolean {
-        val rule = rules[sbn.packageName]
-        when (settings.appFilterMode) {
-            AppFilterMode.ALLOWLIST -> if (rule?.allowed != true) return false
-            AppFilterMode.BLOCKLIST -> if (rule?.blocked == true) return false
-            AppFilterMode.ALL -> {}
+    private fun appAllowed(pkg: String): Boolean {
+        val rule = rules[pkg]
+        return when (settings.appFilterMode) {
+            AppFilterMode.ALLOWLIST -> rule?.allowed == true
+            AppFilterMode.BLOCKLIST -> rule?.blocked != true
+            AppFilterMode.ALL -> true
         }
+    }
+
+    private fun passesFilters(sbn: StatusBarNotification, ranking: Ranking?): Boolean {
+        if (!appAllowed(sbn.packageName)) return false
         if (ranking != null) {
             if (ranking.isSuspended) return false
             if (settings.skipSilentNotifications && ranking.importance < NotificationManager.IMPORTANCE_DEFAULT) return false

@@ -137,7 +137,7 @@ class MediaProvider @Inject constructor(
         val md = c.metadata!!
         val pkg = c.packageName
         val artKey = "media-art:${pkg}:${md.getString(MediaMetadata.METADATA_KEY_TITLE).hashCode()}"
-        if (images.image(artKey) == null) loadArt(md, artKey)
+        if (settings.showAlbumArt && images.image(artKey) == null) loadArt(md, artKey)
         val actions = st?.actions ?: 0L
         val activity = IslandActivity(
             id = "$id:$pkg",
@@ -177,7 +177,8 @@ class MediaProvider @Inject constructor(
         io.execute {
             val loaded = runCatching {
                 val u = Uri.parse(uri)
-                val stream = if (u.scheme == "http" || u.scheme == "https") {
+                // Only the art URL the player itself published, over HTTPS; nothing else is sent anywhere.
+                val stream = if (u.scheme == "https") {
                     (URL(uri).openConnection() as HttpURLConnection).apply { connectTimeout = 5000; readTimeout = 5000 }.inputStream
                 } else context.contentResolver.openInputStream(u)
                 stream?.use { BitmapFactory.decodeStream(it) }

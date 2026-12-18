@@ -1,5 +1,7 @@
 package dev.island.designsystem
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -133,7 +135,7 @@ fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subt
                 checked = checked, onCheckedChange = null, enabled = enabled,
                 colors = SwitchDefaults.colors(
                     checkedTrackColor = MaterialTheme.colorScheme.secondary,
-                    checkedThumbColor = Color.White,
+                    checkedThumbColor = MaterialTheme.colorScheme.onSecondary,
                 ),
             )
         }
@@ -283,6 +285,29 @@ fun DotField(modifier: Modifier = Modifier, dot: Dp = 3.dp, gap: Dp = 14.dp, col
             val d = kotlin.math.hypot(x - cx, y - cy) / maxD
             val a = (0.12f + 0.6f * (1f - d) * (0.4f + 0.6f * h)).coerceIn(0.05f, 0.9f)
             drawCircle(color.copy(alpha = a), r, Offset(x, y))
+        }
+    }
+}
+
+/** A row of colour swatches; the selected one is ringed. Each swatch is a labelled radio button for TalkBack. */
+@Composable
+fun SwatchRow(title: String, colors: List<Pair<String, Long>>, selected: Long, onSelect: (Long) -> Unit) {
+    RowCard {
+        Column {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for ((name, argb) in colors) {
+                    val isSel = argb == selected
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape)
+                            .border(if (isSel) 3.dp else 1.dp, if (isSel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline, CircleShape)
+                            .padding(5.dp).clip(CircleShape).background(Color(argb))
+                            .selectable(isSel, role = Role.RadioButton, onClick = { onSelect(argb) })
+                            .semantics { contentDescription = name },
+                    )
+                }
+            }
         }
     }
 }

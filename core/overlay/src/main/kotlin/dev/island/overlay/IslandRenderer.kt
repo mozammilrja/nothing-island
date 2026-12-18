@@ -25,6 +25,9 @@ import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
 import dev.island.model.ActionStyle
 import dev.island.model.ActivityAction
 import dev.island.model.ActivityType
@@ -78,6 +81,14 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     var maxHalfWidth: Float = Float.MAX_VALUE
         set(value) { if (field != value) { field = value; snapToTarget() } }
 
+    /**
+     * Room left of the camera (usually more than on the right, where the status icons are). A split island grows
+     * to the left only, so its main pill can be wider than [maxHalfWidth] allows. Defaults to [maxHalfWidth].
+     */
+    var maxLeftWidth: Float = Float.NaN
+        set(value) { if (field != value) { field = value; snapToTarget() } }
+    private val leftLimit get() = if (state.landscape) Float.MAX_VALUE else if (maxLeftWidth.isNaN()) maxHalfWidth else maxLeftWidth
+
     var config = RenderConfig()
         set(value) { if (field != value) { field = value; snapToTarget() } }
 
@@ -118,6 +129,14 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     // Paint.
     private val glyphs = Glyphs()
     private val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
+    private val surfacePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** Palette for the content being drawn: black for the compact island, the configured one for expanded cards. */
+    private var pal: IslandPalette = IslandPalette.Black
+    private val ink get() = pal.text
+    private val gray get() = pal.secondary
+    private val body get() = pal.body
+    private val button get() = pal.button
     private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFF3A3A3A.toInt() }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
@@ -147,6 +166,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         val old = state
         state = next
         contentDescription = describe(next)
+        if (!sameContent(old, next)) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
         val (target, tBubble) = targets(next)
         val tRadius = radiusFor(next, target)
         val sameShape = cur == target && curBubble == tBubble && anim?.isRunning != true
@@ -186,6 +206,9 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
             start()
         }
     }
+
+    /** Current island shapes (main pill and bubble, empty when absent), for screenshot tests. */
+    fun shapeBounds(): List<RectF> = listOf(RectF(cur), RectF(curBubble)).filter { it.width() > 0f && it.height() > 0f }
 
     /** Shows [next] immediately, without animating (previews and screenshot tests). */
     fun show(next: IslandUiState) {
@@ -248,7 +271,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
                 val lines = subtitleLines(a, s, expandedWidth() - 2 * padX)
                 BODY_GAP + 18f + LINE * lines + DESCENT + actions + BOTTOM
             }
-            ActivityType.MEDIA -> BODY_GAP + 60f + (if (config.showProgress && (a.media?.durationMs ?: 0) > 0) 58f else 14f) + 34f
+            ActivityType.MEDIA -> BODY_GAP + 60f + (if (config.showProgress && (a.media?.durationMs ?: 0) > 0) 58f else 30f) + 34f
             ActivityType.INCOMING_CALL -> BODY_GAP + 56f + 18f
             ActivityType.ONGOING_CALL -> BODY_GAP + 54f + 18f
             in CLOCK_TYPES -> BODY_GAP + 53f + (if (a.chrono?.totalMs != null && a.type != ActivityType.TIMER_DONE) 17f else 0f) + 18f
@@ -269,12 +292,15 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         val hasBubble = (s.mode == IslandMode.DUAL || s.mode == IslandMode.MULTIPLE) && s.secondary != null
         if (!hasBubble) return main to RectF(main.right, cy, main.right, cy)
         val gap = dp(6f)
-        if (!s.expanded && !s.showingStack) {
-            // Narrow the main pill so pill + bubble together still fit between the clock and the icons.
-            val side = (main.width() - h0) / 2
-            main.set(compact(side, reserve = (h0 + gap) / 2))
+        if (!s.expanded && !s.showingStack && !s.landscape) {
+            // Split island: the main pill ends just past the camera and grows to the left, where the status bar has
+            // more room; its content all sits left of the camera. The bubble goes right of the camera.
+            // Left part as wide as the left half of the normal compact pill for this activity.
+            main.right = cx + h0 / 2
+            main.left = (cx - min(leftLimit, h0 / 2 + compactSide(s.primary))).coerceAtMost(cx - h0 / 2)
+        } else if (!s.expanded && !s.showingStack) {
+            main.offset(-(h0 + gap) / 2, 0f)
         }
-        main.offset(-(h0 + gap) / 2, 0f)
         return main to RectF(main.right + gap, top, main.right + gap + h0, top + h0)
     }
 
@@ -311,7 +337,14 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
 
         if (cur.width() >= 1f) {
             val rad = min(curRadius, cur.height() / 2)
-            canvas.drawRoundRect(cur, rad, rad, black)
+            pal = if (state.expanded || state.showingStack) config.expandedPalette else IslandPalette.Black
+            surfacePaint.color = pal.surface
+            canvas.drawRoundRect(cur, rad, rad, surfacePaint)
+            // A light card keeps a black pill around the camera so the lens still disappears into the island.
+            if (pal.light) {
+                val ch = h0
+                canvas.drawRoundRect(cx - ch / 2 - dp(6f), top, cx + ch / 2 + dp(6f), top + ch, ch / 2, ch / 2, black)
+            }
             if (config.outline) { outline.strokeWidth = d; canvas.drawRoundRect(cur, rad, rad, outline) }
             canvas.save()
             path.reset(); path.addRoundRect(cur, rad, rad, Path.Direction.CW)
@@ -325,9 +358,11 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         }
         if (curBubble.width() >= 2f) {
             val br = curBubble.height() / 2
+            pal = IslandPalette.Black
             canvas.drawRoundRect(curBubble, br, br, black)
             if (config.outline) canvas.drawRoundRect(curBubble, br, br, outline)
             state.secondary?.let { drawBubble(canvas, it, (((fade - 0.3f) / 0.4f).coerceIn(0f, 1f) * 255).toInt()) }
+            if (state.mode == IslandMode.MULTIPLE && state.stack.size > 2) drawCountBadge(canvas, state.stack.size - 2)
             zones.add(Zone(RectF(curBubble), "bubble", state.secondary))
         }
         canvas.restore()
@@ -355,7 +390,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private fun drawState(c: Canvas, s: IslandUiState, a: Int, active: Boolean) {
         val p = s.primary
         when (s.mode) {
-            IslandMode.IDLE -> if (s.locked) glyphs.draw(c, Glyph.LOCK, cur.left + dp(22f), cy, dp(15f), Color.WHITE, a)
+            IslandMode.IDLE -> if (s.locked) glyphs.draw(c, Glyph.LOCK, cur.left + dp(22f), cy, dp(15f), ink, a)
             IslandMode.ERROR -> {
                 glyphs.draw(c, Glyph.ERROR, cur.left + dp(22f), cy, dp(16f), alertColor, a)
                 if (active) zones.add(Zone(RectF(cur), "error", null))
@@ -375,10 +410,10 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     // ----- compact -----
 
     /** Activity accent; Nothing red becomes white when the user turns the red accent off. */
-    private fun accentOf(a: IslandActivity): Int = a.accent.toInt().let { if (it == RED && !config.redAccent) Color.WHITE else it }
+    private fun accentOf(a: IslandActivity): Int = a.accent.toInt().let { if (it == Color.WHITE) ink else if (it == RED) alertColor else pal.accent(it) }
 
     /** Colour for alerts that are not buttons: recording dot, error mark, stack badge. */
-    private val alertColor get() = if (config.redAccent) RED else Color.WHITE
+    private val alertColor get() = config.alertAccent ?: ink
 
     /** Time for decorative motion; frozen when reduced motion is on, so each frame draws the same still image. */
     private fun motionTime(): Long = if (config.reducedMotion) 700L else SystemClock.elapsedRealtime()
@@ -398,9 +433,17 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         }
     }
 
+    /** True when the main pill is the left part of a split island (all content left of the camera). */
+    private fun isSplit(s: IslandUiState) = !s.landscape && !s.expanded && !s.showingStack &&
+        (s.mode == IslandMode.DUAL || s.mode == IslandMode.MULTIPLE) && s.secondary != null
+
     private fun drawCompact(c: Canvas, a: IslandActivity, s: IslandUiState, alpha: Int) {
+        val split = isSplit(s)
         val leadX = cur.left + h0 / 2 + dp(2f)
-        val rightX = cur.right - dp(16f)
+        // Trailing content ends before the camera in a split island, otherwise at the pill's right padding.
+        val rightX = if (split) cx - h0 / 2 - dp(2f) else cur.right - dp(16f)
+        // Trailing content must not start under the camera (portrait); landscape has no camera in the island.
+        val trailMin = if (split) leadX + dp(14f) else if (s.landscape) cx else cx + h0 / 2 + dp(4f)
         val glyphSize = h0 - dp(20f)
         when (a.type) {
             ActivityType.MEDIA -> {
@@ -409,35 +452,64 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
             }
             ActivityType.CHARGING, ActivityType.BATTERY -> {
                 glyphs.draw(c, a.glyph ?: Glyph.BOLT, leadX - dp(4f), cy, glyphSize, accentOf(a), alpha)
-                if (a.title.isNotBlank()) txt(c, a.title, leadX + dp(10f), cy + dp(5f), 13.5f, Color.WHITE, alpha, medium, maxW = cx - h0 / 2 - leadX - dp(14f))
-                val pct = a.progress ?: 0f
-                val dotsW = dp(30f)
-                chargeDots(c, rightX - dotsW, cy, dotsW, pct, accentOf(a), alpha, s.mode == IslandMode.CHARGING)
-                a.trailing?.let { txt(c, it, rightX - dotsW - dp(8f), cy + dp(5.5f), 15f, accentOf(a), alpha, dotFaceOr(), right = true) }
+                // Percentage beside the bolt (left of the camera, where there is room); dots on the right.
+                val labelX = leadX + dp(if (a.glyph == Glyph.BATTERY) 16f else 10f)
+                val labelMax = cx - h0 / 2 - dp(8f) - labelX
+                val label = a.trailing ?: a.title.takeIf { it.isNotBlank() }
+                val face = if (a.trailing != null) dotFaceOr() else medium
+                if (label != null) fitSize(label, face, 15f, 12f, labelMax)?.let {
+                    txt(c, label, labelX, cy + dp(5.5f), it, if (a.trailing != null) accentOf(a) else ink, alpha, face)
+                }
+                if (!split) {
+                    val dotsW = dp(30f)
+                    chargeDots(c, rightX - dotsW, cy, dotsW, a.progress ?: 0f, accentOf(a), alpha, s.mode == IslandMode.CHARGING)
+                }
             }
             else -> {
                 drawLeading(c, a, leadX - dp(4f), glyphSize, alpha, s)
-                if (a.type in WIDE_LABEL && a.title.isNotBlank()) {
-                    txt(c, safeTitle(a, s), leadX + dp(12f), cy + dp(5f), 13.5f, Color.WHITE, alpha, medium, maxW = cx - h0 / 2 - leadX - dp(16f))
+                // A label only when it fits whole (never "Cha…"), and not when it repeats the trailing word.
+                val title = safeTitle(a, s)
+                if (a.type in WIDE_LABEL && title.isNotBlank() && !split && !title.equals(a.trailing, ignoreCase = true)) {
+                    val tx = leadX + dp(12f)
+                    fitSize(title, medium, 14f, 12.5f, cx - h0 / 2 - dp(8f) - tx)?.let { txt(c, title, tx, cy + dp(5f), it, ink, alpha, medium) }
                 }
                 val right = trailingText(a)
                 if (right != null) {
-                    txt(c, right, rightX, cy + dp(6f), 16f, accentOf(a), alpha, if (a.chrono != null) dotFaceOr() else medium, right = true, maxW = dp(86f))
+                    // Numbers shrink a little to fit; a status word that still doesn't fit is left to the expanded view.
+                    val face = if (a.chrono != null) dotFaceOr() else medium
+                    val maxW = min(dp(110f), rightX - trailMin)
+                    val size = fitSize(right, face, 16f, 12f, maxW)
+                    if (size != null) txt(c, right, rightX, cy + dp(6f), size, accentOf(a), alpha, face, right = true)
+                    else if (a.type !in WIDE_LABEL) txt(c, right, rightX, cy + dp(6f), 12f, accentOf(a), alpha, face, right = true, maxW = maxW)
                 } else if (a.progress != null) {
-                    ring(c, cur.right - h0 / 2 + dp(4f), cy, h0 / 2 - dp(10f), a.progress!!, accentOf(a), alpha)
+                    ring(c, rightX - h0 / 2 + dp(20f), cy, h0 / 2 - dp(10f), a.progress!!, accentOf(a), alpha)
                 }
             }
         }
-        if (s.mode == IslandMode.MULTIPLE && s.stack.size > 2) {
-            // Small count badge where the pill meets the bubble.
-            val n = "+${s.stack.size - 2}"
-            text.textSize = dp(10f); text.typeface = medium
-            val w = text.measureText(n) + dp(8f)
-            tmp.set(cur.right - w - dp(2f), cur.top + dp(1f), cur.right - dp(2f), cur.top + dp(15f))
-            fill.color = alertColor; fill.alpha = alpha
-            c.drawRoundRect(tmp, dp(7f), dp(7f), fill)
-            txt(c, n, tmp.centerX() - (w - dp(8f)) / 2, tmp.bottom - dp(3.5f), 10f, if (config.redAccent) Color.WHITE else Color.BLACK, alpha, medium)
+    }
+
+    /** Largest text size between [maxSp] and [minSp] at which [str] fits in [maxW], or null when even [minSp] overflows. */
+    private fun fitSize(str: String, face: Typeface, maxSp: Float, minSp: Float, maxW: Float): Float? {
+        text.typeface = face
+        var sp = maxSp
+        while (sp >= minSp) {
+            text.textSize = dp(sp)
+            if (text.measureText(str) <= maxW) return sp
+            sp -= 0.5f
         }
+        return null
+    }
+
+    /** "+N" more activities, inside the bubble's top-right edge (drawn after the bubble so nothing clips it). */
+    private fun drawCountBadge(c: Canvas, more: Int) {
+        val n = "+$more"
+        text.textSize = dp(10f); text.typeface = medium
+        val h = dp(15f)
+        val w = max(h, text.measureText(n) + dp(8f))
+        tmp.set(curBubble.right - w, curBubble.top, curBubble.right, curBubble.top + h)
+        fill.color = alertColor; fill.alpha = 255
+        c.drawRoundRect(tmp, h / 2, h / 2, fill)
+        txt(c, n, tmp.centerX() - text.measureText(n) / 2, tmp.centerY() + dp(3.5f), 10f, if (config.alertAccent != null) Color.WHITE else pal.surface, 255, medium)
     }
 
     private fun trailingText(a: IslandActivity): String? {
@@ -483,7 +555,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private val headerLeftEnd get() = cx - h0 / 2 - dp(8f)
     private val headerRightStart get() = cx + h0 / 2 + dp(8f)
 
-    private fun header(c: Canvas, a: IslandActivity, alpha: Int, right: String? = null, rightColor: Int = GRAY, rightFace: Typeface = regular) {
+    private fun header(c: Canvas, a: IslandActivity, alpha: Int, right: String? = null, rightColor: Int = gray, rightFace: Typeface = regular) {
         val size = dp(20f)
         val ix = cur.left + padX
         var tx = ix
@@ -491,7 +563,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
             a.iconKey != null -> { drawIcon(c, a.iconKey, ix + size / 2, cy, size, alpha); tx += size + dp(8f) }
             a.glyph != null -> { glyphs.draw(c, a.glyph!!, ix + size / 2, cy, size * 0.85f, accentOf(a), alpha); tx += size + dp(8f) }
         }
-        txt(c, a.appName, tx, cy + dp(5f), 14f, GRAY, alpha, medium, maxW = headerLeftEnd - tx)
+        txt(c, a.appName, tx, cy + dp(5f), 14f, gray, alpha, medium, maxW = headerLeftEnd - tx)
         if (right != null) txt(c, right, cur.right - padX, cy + dp(5.5f), 14f, rightColor, alpha, rightFace, right = true, maxW = cur.right - padX - headerRightStart)
     }
 
@@ -526,11 +598,11 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         val w = cur.width() - 2 * padX
         val title = if (a.count > 1) "${safeTitle(a, s)}  (${a.count})" else safeTitle(a, s)
         var y = bodyTop + dp(18f)
-        txt(c, title, tx, y, 17f, Color.WHITE, alpha, medium, maxW = w)
+        txt(c, title, tx, y, 17f, ink, alpha, medium, maxW = w)
         val lines = subtitleLines(a, s, w)
         if (lines > 0) {
             y += dp(LINE)
-            multiline(c, safeSubtitle(a, s), tx, y, w, lines, 15f, SUBTLE, alpha)
+            multiline(c, safeSubtitle(a, s), tx, y, w, lines, 15f, body, alpha)
             y += dp(LINE) * (lines - 1)
         }
         if (hasActions(a, s)) capsuleRow(c, a, y + dp(DESCENT + ROW_GAP), alpha, active)
@@ -554,8 +626,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         val left = roundButtonsRight(c, a, callActions, midY, dp(56f), alpha, active, glyphSize = dp(26f))
         val tx = ax + av + dp(14f)
         val tw = left - dp(12f) - tx
-        txt(c, safeTitle(a, s), tx, midY - dp(1f), 21f, Color.WHITE, alpha, medium, maxW = tw)
-        txt(c, a.subtitle.ifBlank { a.appName }, tx, midY + dp(20f), 15f, SUBTLE, alpha, regular, maxW = tw)
+        txt(c, safeTitle(a, s), tx, midY - dp(1f), 21f, ink, alpha, medium, maxW = tw)
+        txt(c, a.subtitle.ifBlank { a.appName }, tx, midY + dp(20f), 15f, body, alpha, regular, maxW = tw)
     }
 
     private fun drawCall(c: Canvas, a: IslandActivity, s: IslandUiState, alpha: Int, active: Boolean) {
@@ -568,15 +640,15 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         val left = roundButtonsRight(c, a, a.actions.take(2), midY, dp(52f), alpha, active, glyphSize = dp(24f))
         val tx = ax + av + dp(14f)
         val tw = left - dp(12f) - tx
-        txt(c, safeTitle(a, s), tx, midY - dp(2f), 19f, Color.WHITE, alpha, medium, maxW = tw)
-        txt(c, a.subtitle.ifBlank { a.appName }, tx, midY + dp(19f), 15f, SUBTLE, alpha, regular, maxW = tw)
+        txt(c, safeTitle(a, s), tx, midY - dp(2f), 19f, ink, alpha, medium, maxW = tw)
+        txt(c, a.subtitle.ifBlank { a.appName }, tx, midY + dp(19f), 15f, body, alpha, regular, maxW = tw)
     }
 
     private fun avatar(c: Canvas, a: IslandActivity, x: Float, midY: Float, size: Float, alpha: Int) {
         val img = a.imageKey?.let { images.image(it) }
         val r = RectF(x, midY - size / 2, x + size, midY + size / 2)
         if (img != null) { drawArt(c, img, null, r, size / 2, alpha); return }
-        fill.color = 0xFF3A3A3C.toInt(); fill.alpha = alpha
+        fill.color = pal.avatar; fill.alpha = alpha
         c.drawOval(r, fill)
         if (a.iconKey != null) drawIcon(c, a.iconKey, r.centerX(), midY, size * 0.56f, alpha)
         else {
@@ -584,8 +656,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
             if (initial != null) {
                 text.textSize = size * 0.42f; text.typeface = medium
                 val str = initial.toString()
-                txt(c, str, r.centerX() - text.measureText(str) / 2, midY + size * 0.15f, size * 0.42f / dp(1f), Color.WHITE, alpha, medium)
-            } else glyphs.draw(c, Glyph.PHONE, r.centerX(), midY, size * 0.42f, Color.WHITE, alpha)
+                txt(c, str, r.centerX() - text.measureText(str) / 2, midY + size * 0.15f, size * 0.42f / dp(1f), ink, alpha, medium)
+            } else glyphs.draw(c, Glyph.PHONE, r.centerX(), midY, size * 0.42f, ink, alpha)
         }
     }
 
@@ -621,26 +693,26 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         val ax = cur.left + padX
         val ay = bodyTop
         val img = a.imageKey?.let { images.image(it) }
-        fill.color = BUTTON; fill.alpha = alpha
+        fill.color = button; fill.alpha = alpha
         val box = RectF(ax, ay, ax + sz, ay + sz)
         c.drawRoundRect(box, dp(14f), dp(14f), fill)
         if (img != null) drawArt(c, img, null, RectF(box).apply { inset(dp(7f), dp(7f)) }, 0f, alpha, fit = true)
-        else glyphs.draw(c, Glyph.NAV_ARROW, box.centerX(), box.centerY(), sz * 0.6f, Color.WHITE, alpha)
+        else glyphs.draw(c, Glyph.NAV_ARROW, box.centerX(), box.centerY(), sz * 0.6f, ink, alpha)
         val tx = box.right + dp(14f)
         val w = cur.right - padX - tx
-        txt(c, a.title, tx, ay + dp(25f), 24f, Color.WHITE, alpha, medium, maxW = w)
-        txt(c, a.subtitle, tx, ay + dp(47f), 15f, SUBTLE, alpha, regular, maxW = w)
+        txt(c, a.title, tx, ay + dp(25f), 24f, ink, alpha, medium, maxW = w)
+        txt(c, a.subtitle, tx, ay + dp(47f), 15f, body, alpha, regular, maxW = w)
         if (hasActions(a, s)) capsuleRow(c, a, box.bottom + dp(ROW_GAP), alpha, active)
     }
 
     private fun drawGeneric(c: Canvas, a: IslandActivity, s: IslandUiState, alpha: Int, active: Boolean) {
-        header(c, a, alpha, a.trailing, accentOf(a).let { if (it == Color.WHITE) GRAY else it }, medium)
+        header(c, a, alpha, a.trailing, accentOf(a).let { if (it == ink) gray else it }, medium)
         val tx = cur.left + padX
         val w = cur.width() - 2 * padX
         var y = bodyTop + dp(18f)
-        txt(c, safeTitle(a, s), tx, y, 17f, Color.WHITE, alpha, medium, maxW = w)
+        txt(c, safeTitle(a, s), tx, y, 17f, ink, alpha, medium, maxW = w)
         val sub = safeSubtitle(a, s)
-        if (sub.isNotBlank()) { y += dp(LINE); txt(c, sub, tx, y, 15f, SUBTLE, alpha, regular, maxW = w) }
+        if (sub.isNotBlank()) { y += dp(LINE); txt(c, sub, tx, y, 15f, body, alpha, regular, maxW = w) }
         y += dp(DESCENT)
         a.progress?.let { y += dp(10f); bar(c, tx, tx + w, y, it, accentOf(a), alpha); y += dp(3f) }
         if (hasActions(a, s)) capsuleRow(c, a, y + dp(ROW_GAP), alpha, active)
@@ -651,9 +723,9 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private fun actionColors(a: IslandActivity, style: ActionStyle): Pair<Int, Int> = when (style) {
         ActionStyle.DESTRUCTIVE -> RED to Color.WHITE
         ActionStyle.ACCEPT -> GREEN to Color.WHITE
-        ActionStyle.PRIMARY -> if (accentOf(a) == Color.WHITE) Color.WHITE to Color.BLACK
+        ActionStyle.PRIMARY -> if (accentOf(a) == ink) ink to pal.surface
             else ((accentOf(a) and 0x00FFFFFF) or 0x4D000000) to accentOf(a)
-        ActionStyle.DEFAULT -> BUTTON to Color.WHITE
+        ActionStyle.DEFAULT -> button to ink
     }
 
     /** One row of equal-width capsule buttons spanning the island. */
@@ -713,8 +785,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         if (config.showArt) drawArt(c, a.imageKey?.let { images.image(it) }, a.iconKey, art, dp(14f), alpha)
         val tx = if (config.showArt) art.right + dp(14f) else cur.left + padX
         val tw = cur.right - padX - tx
-        txt(c, a.title, tx, art.centerY() - dp(3f), 17f, Color.WHITE, alpha, medium, maxW = tw)
-        txt(c, a.subtitle, tx, art.centerY() + dp(18f), 15f, SUBTLE, alpha, regular, maxW = tw)
+        txt(c, a.title, tx, art.centerY() - dp(3f), 17f, ink, alpha, medium, maxW = tw)
+        txt(c, a.subtitle, tx, art.centerY() + dp(18f), 15f, body, alpha, regular, maxW = tw)
         var y = art.bottom + dp(22f)
         if (config.showProgress && m.durationMs > 0) {
             val pos = m.positionNow(SystemClock.elapsedRealtime())
@@ -725,18 +797,18 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
             val tr = "-" + formatDuration(m.durationMs - pos)
             val bl = l + text.measureText("00:00") + dp(10f)
             val br = r - text.measureText("-00:00") - dp(10f)
-            bar(c, bl, br, y, pos.toFloat() / m.durationMs, Color.WHITE, alpha)
-            txt(c, tl, l, y + dp(4.5f), 12f, GRAY, alpha, medium)
-            txt(c, tr, r, y + dp(4.5f), 12f, GRAY, alpha, medium, right = true)
+            bar(c, bl, br, y, pos.toFloat() / m.durationMs, ink, alpha)
+            txt(c, tl, l, y + dp(4.5f), 12f, gray, alpha, medium)
+            txt(c, tr, r, y + dp(4.5f), 12f, gray, alpha, medium, right = true)
             if (active && m.canSeek) zones.add(Zone(RectF(bl, y - dp(14f), br, y + dp(14f)), "seek", a))
             y += dp(36f)
-        } else y += dp(14f)
+        } else y += dp(8f)
         val x1 = cur.centerX()
         val x0 = x1 - dp(84f); val x2 = x1 + dp(84f)
         val g = dp(26f)
-        glyphs.draw(c, Glyph.PREV, x0, y, g, if (m.canSkipPrev) Color.WHITE else GRAY, alpha)
-        glyphs.draw(c, if (m.playing) Glyph.PAUSE else Glyph.PLAY, x1, y, g * 1.25f, Color.WHITE, alpha)
-        glyphs.draw(c, Glyph.NEXT, x2, y, g, if (m.canSkipNext) Color.WHITE else GRAY, alpha)
+        glyphs.draw(c, Glyph.PREV, x0, y, g, if (m.canSkipPrev) ink else gray, alpha)
+        glyphs.draw(c, if (m.playing) Glyph.PAUSE else Glyph.PLAY, x1, y, g * 1.25f, ink, alpha)
+        glyphs.draw(c, Glyph.NEXT, x2, y, g, if (m.canSkipNext) ink else gray, alpha)
         if (active) {
             val hz = dp(30f)
             zones.add(Zone(RectF(x0 - hz, y - hz, x0 + hz, y + hz), "media:prev", a))
@@ -746,8 +818,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     }
 
     private fun drawStack(c: Canvas, s: IslandUiState, alpha: Int, active: Boolean) {
-        txt(c, "Live", cur.left + padX, cy + dp(5f), 14f, GRAY, alpha, medium, maxW = headerLeftEnd - cur.left - padX)
-        txt(c, "${s.stack.size}", cur.right - padX, cy + dp(5f), 14f, GRAY, alpha, medium, right = true)
+        txt(c, "Live", cur.left + padX, cy + dp(5f), 14f, gray, alpha, medium, maxW = headerLeftEnd - cur.left - padX)
+        txt(c, "${s.stack.size}", cur.right - padX, cy + dp(5f), 14f, gray, alpha, medium, right = true)
         var y = bodyTop
         for (a in s.stack.take(5)) {
             val row = RectF(cur.left + dp(12f), y, cur.right - dp(12f), y + dp(STACK_ROW))
@@ -761,7 +833,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
             val right = trailingText(a)
             text.textSize = dp(16f); text.typeface = if (a.chrono != null) dotFaceOr() else medium
             val rw = right?.let { min(text.measureText(it), dp(110f)) } ?: 0f
-            txt(c, safeTitle(a, s), gx + dp(24f), ry + dp(5.5f), 15f, Color.WHITE, alpha, medium, maxW = row.right - dp(16f) - rw - dp(12f) - gx - dp(24f))
+            txt(c, safeTitle(a, s), gx + dp(24f), ry + dp(5.5f), 15f, ink, alpha, medium, maxW = row.right - dp(16f) - rw - dp(12f) - gx - dp(24f))
             right?.let { txt(c, it, row.right - dp(16f), ry + dp(6f), 16f, accentOf(a), alpha, if (a.chrono != null) dotFaceOr() else medium, right = true, maxW = dp(110f)) }
             if (active) zones.add(Zone(row, "stack:${a.id}", a))
             y += dp(STACK_ROW + 8f)
@@ -808,7 +880,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
 
     private fun drawArt(c: Canvas, bmp: Bitmap?, iconKey: String?, r: RectF, radius: Float, alpha: Int, fit: Boolean = false) {
         if (bmp == null || bmp.isRecycled) {
-            fill.color = BUTTON; fill.alpha = alpha
+            fill.color = button; fill.alpha = alpha
             c.drawRoundRect(r, radius, radius, fill)
             drawIcon(c, iconKey, r.centerX(), r.centerY(), r.width() * 0.62f, alpha)
             return
@@ -916,6 +988,65 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         listener?.onGesture(g, target, z?.id)
     }
 
+    // ---------------- accessibility ----------------
+    //
+    // Each tappable zone (buttons, media controls, stack rows, the bubble, the pill itself) is exposed as a virtual
+    // node, so TalkBack and Switch Access can reach and activate them like the touch targets.
+
+    private val nodeProvider = object : AccessibilityNodeProvider() {
+        override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
+            if (virtualViewId == View.NO_ID) {
+                @Suppress("DEPRECATION") val host = AccessibilityNodeInfo.obtain(this@IslandRenderer)
+                onInitializeAccessibilityNodeInfo(host)
+                for (i in zones.indices) if (zones[i].id != "seek") host.addChild(this@IslandRenderer, i)
+                return host
+            }
+            val z = zones.getOrNull(virtualViewId) ?: return null
+            @Suppress("DEPRECATION") val info = AccessibilityNodeInfo.obtain(this@IslandRenderer, virtualViewId)
+            info.setParent(this@IslandRenderer)
+            info.packageName = context.packageName
+            info.className = if (z.id == "body") View::class.java.name else android.widget.Button::class.java.name
+            info.contentDescription = zoneLabel(z)
+            val screen = Rect(); z.rect.roundOut(screen)
+            if (!screenSpace) { getLocationOnScreen(loc); screen.offset(loc[0], loc[1]) }
+            info.setBoundsInScreen(screen)
+            @Suppress("DEPRECATION") info.setBoundsInParent(Rect(screen).apply { getLocationOnScreen(loc); offset(-loc[0], -loc[1]) })
+            info.isEnabled = true
+            info.isVisibleToUser = true
+            info.isClickable = true
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+            if (z.id == "body") info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, if (state.expanded) "Collapse" else "Expand"))
+            return info
+        }
+
+        override fun performAction(virtualViewId: Int, action: Int, arguments: android.os.Bundle?): Boolean {
+            if (virtualViewId == View.NO_ID) return performAccessibilityAction(action, arguments)
+            val z = zones.getOrNull(virtualViewId) ?: return false
+            return when (action) {
+                AccessibilityNodeInfo.ACTION_CLICK -> { emit(Gesture.TAP, z); true }
+                AccessibilityNodeInfo.ACTION_LONG_CLICK -> { emit(Gesture.LONG_PRESS, z); true }
+                else -> false
+            }
+        }
+    }
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = nodeProvider
+
+    private fun zoneLabel(z: Zone): String {
+        val a = z.target
+        return when {
+            z.id == "body" -> describe(state)
+            z.id == "bubble" -> "Switch to " + (a?.let { it.title.ifBlank { it.appName } } ?: "other activity")
+            z.id == "error" -> "Island needs attention. Open troubleshooting"
+            z.id == "media:play" -> if (a?.media?.playing == true) "Pause" else "Play"
+            z.id == "media:prev" -> "Previous track"
+            z.id == "media:next" -> "Next track"
+            z.id.startsWith("stack:") -> listOfNotNull(a?.appName?.takeIf { it.isNotBlank() }, a?.title, a?.let { trailingText(it) }).joinToString(", ")
+            z.id.startsWith("action:") -> a?.actions?.firstOrNull { "action:${it.id}" == z.id }?.label?.ifBlank { null } ?: "Button"
+            else -> z.id
+        }
+    }
+
     private fun zoneAt(x: Float, y: Float): Zone? =
         zones.firstOrNull { it.id != "body" && it.rect.contains(x, y) } ?: zones.firstOrNull { it.id == "body" && it.rect.contains(x, y) }
 
@@ -995,9 +1126,6 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     companion object {
         const val GREEN = 0xFF34C759.toInt()
         const val RED = 0xFFD71921.toInt()
-        const val GRAY = 0xFF98989F.toInt()
-        const val BUTTON = 0xFF2C2C2E.toInt()
-        const val SUBTLE = 0xFFC7C7CC.toInt()
         private val CLOCK_TYPES = setOf(ActivityType.TIMER, ActivityType.STOPWATCH, ActivityType.TIMER_DONE, ActivityType.COUNTDOWN, ActivityType.RECORDING)
         /** Shared layout grid, in dp. */
         private const val PAD = 20f

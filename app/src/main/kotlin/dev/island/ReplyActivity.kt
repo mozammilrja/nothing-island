@@ -1,5 +1,6 @@
 package dev.island
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -41,7 +42,8 @@ class ReplyActivity : ComponentActivity() {
         val actionId = intent.getStringExtra(EXTRA_ACTION) ?: return finish()
         val label = intent.getStringExtra(EXTRA_LABEL) ?: "Reply"
         setContent {
-            IslandTheme(dark = true) {
+            val s by runtime.settings.collectAsStateWithLifecycle()
+            IslandTheme(s.themeMode, s.customAccent, largeText = s.largeText) {
                 var text by remember { mutableStateOf("") }
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { focus.requestFocus() }

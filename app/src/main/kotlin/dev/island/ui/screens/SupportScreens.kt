@@ -95,7 +95,7 @@ fun AboutScreen(back: () -> Unit, go: (String) -> Unit) {
         section("Disclaimer")
         item { InfoText("Nothing Island is an independent app. It is not made by, affiliated with or endorsed by Nothing Technology Limited or Apple Inc. \"Nothing\" and \"Dynamic Island\" are trademarks of their owners.") }
         section("How it works")
-        item { InfoText("Uses only public Android APIs: an accessibility overlay to draw, notifications and media sessions for content, and system broadcasts for battery, Bluetooth and ringer. No root, no hidden APIs, no network services.") }
+        item { InfoText("Uses only public Android APIs: an accessibility overlay to draw, notifications and media sessions for content, and system broadcasts for battery, Bluetooth and ringer. No root, no hidden APIs, no accounts or analytics. The only network use is downloading album art from the address the music app provides, and only while album art is on.") }
         item { NavRow("Open-source licenses") { go(Routes.LICENSES) } }
         item { NavRow("Reset") { go(Routes.RESET) } }
     }
