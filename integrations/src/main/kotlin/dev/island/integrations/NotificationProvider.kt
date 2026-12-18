@@ -213,7 +213,8 @@ class NotificationProvider @Inject constructor(
             // An empty allow list never silences everything: until an app is picked, every app is allowed.
             AppFilterMode.ALLOWLIST -> rule?.allowed == true || rules.values.none { it.allowed }
             AppFilterMode.BLOCKLIST -> rule?.blocked != true
-            AppFilterMode.ALL -> true
+            // The Apps screen is a single on/off list: a switched-off app is out, in any stored mode.
+            AppFilterMode.ALL -> rule?.blocked != true
         }
     }
 

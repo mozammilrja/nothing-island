@@ -134,6 +134,8 @@ data class IslandSettings(
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault
     val lockActivityMigrated: Boolean = true,
+    /** Set once the SMS app has been switched off by default (user choice: every app on except Messages). */
+    val smsDefaultOffApplied: Boolean = false,
     /** Lock & unlock is off by default: no padlock on the idle pill and no "Unlocked" text. */
     val systemActivities: Set<SystemActivity> = SystemActivity.entries.toSet() - SystemActivity.CONNECTIVITY - SystemActivity.LOCK,
     // Priority

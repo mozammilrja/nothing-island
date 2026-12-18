@@ -1,5 +1,6 @@
 package dev.island
 
+import kotlinx.coroutines.flow.first
 import dev.island.overlay.IslandPalette
 import dev.island.model.ThemeResolver
 import android.content.res.Configuration
@@ -79,6 +80,7 @@ class IslandRuntime @Inject constructor(
     val telecom: TelecomProvider,
     val calendar: CalendarProvider,
     val timers: TimerProvider,
+    private val rulesDao: dev.island.data.AppRuleDao,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var scope: CoroutineScope? = null
@@ -117,6 +119,22 @@ class IslandRuntime @Inject constructor(
         if (Looper.myLooper() == Looper.getMainLooper()) f() else main.post(f)
     }
 
+    /**
+     * Default app choice (user request): every app shows on the island except the SMS app ("Messages"). Done once,
+     * so switching Messages back on in the Apps screen sticks.
+     */
+    private suspend fun applySmsDefaultOff() {
+        if (settingsRepo.settings.first().smsDefaultOffApplied) return
+        val pm = context.packageManager
+        val candidates = listOfNotNull(
+            runCatching { android.provider.Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull(),
+            "com.google.android.apps.messaging", "com.android.messaging", "com.samsung.android.messaging",
+        ).distinct().filter { runCatching { pm.getPackageInfo(it, 0) }.isSuccess }
+        val existing = rulesDao.all().associateBy { it.packageName }
+        rulesDao.upsertAll(candidates.map { (existing[it] ?: dev.island.data.AppRule(it)).copy(blocked = true) })
+        settingsRepo.update { it.copy(smsDefaultOffApplied = true) }
+    }
+
     fun start() {
         if (orchestrator != null) return
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -137,6 +155,7 @@ class IslandRuntime @Inject constructor(
                 o.setSettings(set.toEngineSettings())
             }
         }
+        s.launch(Dispatchers.IO) { applySmsDefaultOff() }
         telecom.notificationShowsCall = { notifications.hasCallNotification() }
         system.onInterruptionFilter = { notifications.interruptionFilter = it }
         timers.openTimers = MainActivity.pendingIntent(context, MainActivity.ROUTE_TIMER)
