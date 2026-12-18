@@ -261,13 +261,12 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         return RectF(cx - h0 / 2 - s, top, cx + h0 / 2 + s, top + h0)
     }
     /**
-     * Expanded cards start at the very top of the screen in portrait, so they cover the status bar's clock and icons
-     * while open (other apps can't hide those). The content grid still lines up with the camera row.
+     * Expanded cards keep the same gap above them as the resting pill and span the screen minus the margin, which is
+     * wide enough to cover the status bar's clock and icons while open (other apps can't hide those).
      */
     private fun expanded(extra: Float): RectF {
         val w = expandedWidth()
-        val cardTop = if (state.landscape) top else 0f
-        return RectF(cx - w / 2, cardTop, cx + w / 2, top + h0 + dp(extra))
+        return RectF(cx - w / 2, top, cx + w / 2, top + h0 + dp(extra))
     }
 
     private fun compactSide(a: IslandActivity?): Float = maxOf(pillSide, when (a?.type) {
@@ -1194,7 +1193,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         /** Shared layout grid, in dp. */
         private const val PAD = 20f
         /** Corner radius of every expanded card, in dp. */
-        const val EXPANDED_RADIUS = 32f
+        const val EXPANDED_RADIUS = 28f
         private const val NAV_ARROW = 48f
         /** Smallest gap between the screen's top edge and the island, in dp. */
         private const val MIN_TOP_GAP = 6f
