@@ -45,7 +45,7 @@ All in the app's private data directory.
 | Room `timers` | same | Label you typed, duration, state, end times, boot count | Until you delete the timer |
 | Room `stopwatch`, `laps` | same | Times only | Until reset |
 | Room `countdowns` | same | Title you typed, target time | Until you delete it |
-| Room `diagnostics` | same | Event kind and a detail of at most 120 chars | Newest 500 kept; older than 7 days pruned daily by `DiagnosticsPruneWorker`; "Clear" in Diagnostics or Reset |
+| Room `diagnostics` | same | Event kind and a detail of at most 120 chars | Newest 500 kept; older than 7 days pruned daily by `DiagnosticsPruneWorker`; "Clear event log" in Settings → Reset |
 
 Diagnostics currently record only `island_started`, `island_stopped` and `provider_error` with the provider id
 and exception class name. No notification, media, call or calendar content is ever written to Room or DataStore.

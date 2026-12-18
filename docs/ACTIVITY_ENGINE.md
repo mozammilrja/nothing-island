@@ -51,7 +51,7 @@ crashes. `rank()` is the index in the order.
   user's "show for" seconds; timer-done uses 60 s.
 - `DismissTransient` (swipe up by default) skips to the next.
 - The queue holds 24 items (`maxQueue`); beyond that the lowest-ranked item is dropped and `droppedCount`
-  increments. `postedCount` counts posts. Both are shown in diagnostics; no content is kept.
+  increments. `postedCount` counts posts. Both are internal counters; no content is kept.
 - Transients still show over fullscreen apps and landscape when `alertsOverFullscreen` is on.
 
 ## Duplicate handling
