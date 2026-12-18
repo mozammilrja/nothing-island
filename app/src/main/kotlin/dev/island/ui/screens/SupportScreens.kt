@@ -101,23 +101,6 @@ fun AboutScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
 }
 
 @Composable
-fun LicensesScreen(back: () -> Unit) {
-    val context = LocalContext.current
-    val ofl = remember { runCatching { context.assets.open("OFL-Doto.txt").bufferedReader().readText() }.getOrDefault("") }
-    val libs = listOf(
-        "AndroidX (Core, Activity, Compose, Material 3, Navigation, Lifecycle, Room, DataStore, WorkManager, Hilt)" to "Apache License 2.0",
-        "Dagger / Hilt" to "Apache License 2.0",
-        "Kotlin, kotlinx.coroutines, kotlinx.serialization" to "Apache License 2.0",
-        "Doto typeface by Óliver Lalan" to "SIL Open Font License 1.1",
-    )
-    IslandScreen("Licenses", back) {
-        libs.forEach { (n, l) -> item(key = n) { InfoTile(n, l) } }
-        section("Doto — SIL Open Font License")
-        item { RowCard { Text(ofl, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) } }
-    }
-}
-
-@Composable
 fun ResetScreen(vm: AppViewModel, back: () -> Unit) {
     var confirm by remember { mutableStateOf<String?>(null) }
     IslandScreen("Reset", back) {
