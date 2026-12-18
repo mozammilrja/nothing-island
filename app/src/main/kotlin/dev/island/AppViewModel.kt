@@ -91,6 +91,29 @@ class AppViewModel @Inject constructor(
     fun update(f: (IslandSettings) -> IslandSettings) = viewModelScope.launch { settingsRepo.update(f) }
     fun reset() = viewModelScope.launch { settingsRepo.reset() }
 
+    /** Writes a settings backup to [uri] (picked by the user); calls [done] with an error message or null. */
+    fun exportSettings(uri: android.net.Uri, done: (String?) -> Unit) = viewModelScope.launch {
+        val r = runCatching {
+            val text = settingsRepo.exportBackup()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+            }
+        }
+        done(r.exceptionOrNull()?.let { it.message ?: "Couldn't write the file" })
+    }
+
+    /** Reads a settings backup from [uri]; a file that isn't a backup leaves settings untouched. */
+    fun importSettings(uri: android.net.Uri, done: (String?) -> Unit) = viewModelScope.launch {
+        val r = runCatching {
+            val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                app.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+            }
+            require(text.length < 256 * 1024) { "File is too large to be a settings backup" }
+            settingsRepo.importBackup(text).getOrThrow()
+        }
+        done(r.exceptionOrNull()?.let { it.message ?: "Couldn't read the file" })
+    }
+
     fun loadApps() {
         if (_apps.value != null) return
         viewModelScope.launch {

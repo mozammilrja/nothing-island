@@ -167,5 +167,34 @@ data class IslandSettings(
             if (s.isNullOrBlank()) IslandSettings() else runCatching { json.decodeFromString(serializer(), s) }.getOrDefault(IslandSettings())
 
         fun encode(s: IslandSettings): String = json.encodeToString(serializer(), s)
+
+        private const val BACKUP_FORMAT = "nothing-island-settings"
+        private val pretty = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true; coerceInputValues = true }
+
+        /** Settings backup file: every value written out, wrapped with a format marker and version. */
+        fun exportBackup(s: IslandSettings): String {
+            val body = pretty.encodeToJsonElement(serializer(), s)
+            return pretty.encodeToString(
+                kotlinx.serialization.json.JsonObject.serializer(),
+                kotlinx.serialization.json.buildJsonObject {
+                    put("format", kotlinx.serialization.json.JsonPrimitive(BACKUP_FORMAT))
+                    put("version", kotlinx.serialization.json.JsonPrimitive(1))
+                    put("settings", body)
+                },
+            )
+        }
+
+        /**
+         * Reads a backup made by [exportBackup]. Fails (instead of silently resetting) when the file is not a backup,
+         * so a wrong file can't wipe the user's settings. Unknown keys from newer versions are ignored.
+         */
+        fun importBackup(text: String): Result<IslandSettings> = runCatching {
+            val root = pretty.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject
+                ?: error("Not a settings backup")
+            val format = (root["format"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+            require(format == BACKUP_FORMAT) { "Not a Nothing Island settings backup" }
+            val body = root["settings"] ?: error("The backup has no settings")
+            pretty.decodeFromJsonElement(serializer(), body)
+        }
     }
 }

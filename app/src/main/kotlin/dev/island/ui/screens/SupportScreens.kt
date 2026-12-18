@@ -143,3 +143,21 @@ fun ResetScreen(vm: AppViewModel, back: () -> Unit) {
     }
 }
 
+
+@Composable
+fun BackupScreen(vm: AppViewModel, back: () -> Unit) {
+    var message by remember { mutableStateOf<String?>(null) }
+    val exporter = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> if (uri != null) vm.exportSettings(uri) { err -> message = err ?: "Settings exported" } }
+    val importer = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) vm.importSettings(uri) { err -> message = err ?: "Settings imported" } }
+    IslandScreen("Backup", back) {
+        section("Settings file", "Appearance, gestures, activities, priority and privacy choices. " +
+            "Messages, app rules and diagnostics are not included. The file stays wherever you save it.")
+        item { NavRow("Export settings", "Save a .json file") { exporter.launch("nothing-island-settings.json") } }
+        item { NavRow("Import settings", "Replace current settings with a saved file") { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } }
+        message?.let { m -> item { Gap(8.dp); StatusRow(m, ok = m.startsWith("Settings ")) } }
+    }
+}

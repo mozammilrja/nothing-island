@@ -38,8 +38,12 @@
   - Four-tab bottom navigation (Home, Activities, Appearance, Settings). Built and installed; not yet looked at on
     screen because the phone was locked and the emulator's screenshot tool failed.
 
+- Over Wi‑Fi (phone at 192.168.0.101:5555): bottom tabs, notification preview, low battery, charging, Silent and
+  Vibrate pills checked on the phone. Battery saver and Do Not Disturb alerts now read "icon + On/Off". Settings
+  backup (export/import JSON) added under Settings → Backup & restore.
+
 ## Next
-- Look at the new bottom navigation on the phone; start a Google Maps route and confirm the island shows it.
+- Try Settings → Backup & restore export and import on the phone; start a Google Maps route and confirm the island shows it.
 - Connect the phone and run `IslandGalleryTest`, then review the PNGs; re-measure stopwatch-screen CPU.
 - Re-verify music, calls, quick reply, Bluetooth, navigation and calendar with real apps (see FEATURE_MATRIX
   "Needs device check").

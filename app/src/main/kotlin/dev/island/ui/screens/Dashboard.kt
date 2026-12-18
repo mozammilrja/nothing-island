@@ -131,6 +131,7 @@ fun SettingsHubScreen(go: (String) -> Unit) {
         item { NavRow("Diagnostics", null, Icons.Default.QueryStats) { go(Routes.DIAGNOSTICS) } }
         section("App")
         item { NavRow("About", null, Icons.Default.Info) { go(Routes.ABOUT) } }
+        item { NavRow("Backup & restore", "Export or import settings", Icons.Default.SaveAlt) { go(Routes.BACKUP) } }
         item { NavRow("Reset", null, Icons.Default.RestartAlt) { go(Routes.RESET) } }
     }
 }

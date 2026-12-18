@@ -68,6 +68,7 @@ object Routes {
     const val ABOUT = "about"
     const val LICENSES = "licenses"
     const val RESET = "reset"
+    const val BACKUP = "backup"
 }
 
 @Composable
@@ -139,6 +140,7 @@ fun IslandNavHost(vm: AppViewModel, onboarded: Boolean, deepLink: String?, onDee
         composable(Routes.ABOUT) { AboutScreen(back, go) }
         composable(Routes.LICENSES) { LicensesScreen(back) }
         composable(Routes.RESET) { ResetScreen(vm, back) }
+        composable(Routes.BACKUP) { BackupScreen(vm, back) }
     }
     }
 }

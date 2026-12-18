@@ -29,11 +29,13 @@ Statuses:
 | Gesture configuration (7 gestures, 10 actions) | Verified | Tap, long press, outside-tap collapse used on device |
 | Haptics | Verified | |
 | Live preview inside the app | Verified | |
+| Settings export / import | Needs device check | JSON file through the system file picker; a file that is not a backup is rejected and settings stay as they were (unit-tested) |
+| Bottom navigation (Home, Activities, Appearance, Settings) | Verified | Seen on the Phone (2a) |
 
 ## Integrations
 | Feature | Status | Notes |
 |---|---|---|
-| Notification previews | Verified | Test notification shown in the island |
+| Notification previews | Verified | Shell test notification shown expanded with two wrapped lines on the Phone (2a) |
 | Notification actions | Needs device check | |
 | Quick reply (RemoteInput) | Needs device check | Needs a messaging app that offers reply |
 | App allow/block lists | Needs device check | |

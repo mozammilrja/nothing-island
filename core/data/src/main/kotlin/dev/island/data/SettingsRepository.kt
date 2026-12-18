@@ -9,6 +9,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import dev.island.model.IslandSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.islandStore: DataStore<Preferences> by preferencesDataStore(name = "island_settings")
@@ -27,6 +28,14 @@ class SettingsRepository(context: Context) {
             val next = transform(IslandSettings.decode(prefs[key]))
             prefs[key] = IslandSettings.encode(next)
         }
+    }
+
+    /** Current settings as a backup file's text. */
+    suspend fun exportBackup(): String = IslandSettings.exportBackup(settings.first())
+
+    /** Replaces settings from a backup; onboarding stays as it is on this device. */
+    suspend fun importBackup(text: String): Result<Unit> = IslandSettings.importBackup(text).map { imported ->
+        update { current -> imported.copy(onboardingDone = current.onboardingDone) }
     }
 
     /** Resets everything except the onboarding flag. */

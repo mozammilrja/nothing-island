@@ -29,4 +29,13 @@ class SettingsTest {
         assertEquals("1:01:01", formatDuration(3_661_000))
         assertEquals("0:05", formatDuration(4_200, roundUp = true))
     }
+
+    @org.junit.Test
+    fun backupRoundTripsAndRejectsOtherFiles() {
+        val s = IslandSettings(themeMode = ThemeMode.AMOLED, sizeScale = 1.2f, haptics = false)
+        val back = IslandSettings.importBackup(IslandSettings.exportBackup(s)).getOrThrow()
+        org.junit.Assert.assertEquals(s, back)
+        org.junit.Assert.assertTrue(IslandSettings.importBackup("{\"themeMode\":\"DARK\"}").isFailure)
+        org.junit.Assert.assertTrue(IslandSettings.importBackup("not json").isFailure)
+    }
 }
