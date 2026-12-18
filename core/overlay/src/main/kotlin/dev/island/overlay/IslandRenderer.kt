@@ -66,6 +66,13 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     var geometry: CutoutGeometry = CutoutGeometry(0f, 0f, 0f, 0, 0, false)
         set(value) { if (field != value) { field = value; snapToTarget() } }
 
+    /**
+     * Largest half-width (from the camera centre) a compact island may use without touching the status bar's clock or
+     * icons. Measured by the host from the status bar window; unlimited when unknown.
+     */
+    var maxHalfWidth: Float = Float.MAX_VALUE
+        set(value) { if (field != value) { field = value; snapToTarget() } }
+
     var config = RenderConfig()
         set(value) { if (field != value) { field = value; snapToTarget() } }
 
@@ -74,7 +81,13 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
 
     private val d = resources.displayMetrics.density
     private fun dp(v: Float) = v * d * config.scale
-    private val h0 get() = 2 * geometry.r + dp(12f)
+    /**
+     * One Apple point scaled to this screen: Apple's island is 126 x 37.33 pt on a 393 pt wide iPhone,
+     * so sizes are expressed in those units and scaled to the phone's width (times the user's size setting).
+     */
+    private val pt get() = min(geometry.screenW, geometry.screenH).coerceAtLeast(1) / 393f * config.scale
+    /** Island height: Apple's 37.33 pt, but never smaller than the camera hole plus a small rim. */
+    private val h0 get() = max(37.33f * pt, 2 * geometry.r + dp(8f))
     private val top get() = if (state.landscape) dp(8f) else geometry.cy - h0 / 2
     private val cy get() = top + h0 / 2
     private val cx get() = if (state.landscape) geometry.screenW / 2f else geometry.cx
@@ -189,8 +202,13 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private fun point() = RectF(cx, cy, cx, cy)
 
     /** Resting island: an Apple-proportioned capsule (about 3.4 : 1) centred on the camera, never just a ring. */
-    private val pillSide get() = h0 * 1.2f
-    private fun compact(side: Float) = RectF(cx - h0 / 2 - side, top, cx + h0 / 2 + side, top + h0)
+    private val pillSide get() = ((126f * pt - h0) / 2).coerceAtLeast(0f)
+    private fun compact(side: Float, reserve: Float = 0f): RectF {
+        // Stay clear of the status bar icons; [reserve] is room kept for a bubble beside the pill.
+        val limit = if (state.landscape) Float.MAX_VALUE else maxHalfWidth - reserve
+        val s = side.coerceAtMost((limit - h0 / 2).coerceAtLeast(0f))
+        return RectF(cx - h0 / 2 - s, top, cx + h0 / 2 + s, top + h0)
+    }
     private fun expanded(extra: Float): RectF {
         val m = config.expandedMarginDp * d
         val maxW = dp(420f)
@@ -201,8 +219,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private fun compactSide(a: IslandActivity?): Float = maxOf(pillSide, when (a?.type) {
         null -> 0f
         ActivityType.CHARGING, ActivityType.BATTERY, ActivityType.BLUETOOTH, ActivityType.SYSTEM,
-        ActivityType.MISSED_CALL, ActivityType.AUTH, ActivityType.NAVIGATION -> dp(92f)
-        else -> dp(68f)
+        ActivityType.MISSED_CALL, ActivityType.AUTH, ActivityType.NAVIGATION -> (220f * pt - h0) / 2
+        else -> (200f * pt - h0) / 2
     })
 
     private fun expandedExtra(s: IslandUiState): Float {
@@ -231,11 +249,17 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         val hasBubble = (s.mode == IslandMode.DUAL || s.mode == IslandMode.MULTIPLE) && s.secondary != null
         if (!hasBubble) return main to RectF(main.right, cy, main.right, cy)
         val gap = dp(6f)
+        if (!s.expanded && !s.showingStack) {
+            // Narrow the main pill so pill + bubble together still fit between the clock and the icons.
+            val side = (main.width() - h0) / 2
+            main.set(compact(side, reserve = (h0 + gap) / 2))
+        }
         main.offset(-(h0 + gap) / 2, 0f)
         return main to RectF(main.right + gap, top, main.right + gap + h0, top + h0)
     }
 
-    private fun radiusFor(s: IslandUiState, r: RectF) = if (r.height() > h0 + 1) dp(34f) else r.height() / 2
+    /** Expanded corners follow Apple's ~44 pt radius; compact shapes are full capsules. */
+    private fun radiusFor(s: IslandUiState, r: RectF) = if (r.height() > h0 + 1) min(44f * pt, r.height() / 2) else r.height() / 2
 
     private fun touchable(s: IslandUiState) = when (s.mode) {
         IslandMode.HIDDEN, IslandMode.SUSPENDED -> false

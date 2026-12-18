@@ -42,7 +42,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,6 +73,7 @@ import dev.island.designsystem.section
 import dev.island.model.formatDuration
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.math.PI
@@ -107,19 +107,16 @@ fun TimerScreen(onBack: () -> Unit, vm: TimerViewModel = hiltViewModel()) {
     val laps by vm.laps.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
-    // Clock for the digits: ~30 updates a second, only while something runs and the screen is visible.
+    // Clock for the digits: 20 updates a second, only while something runs and the screen is visible.
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     val clock = remember { { now } }
     val ticking = sw?.running == true || timers.any { it.state == TimerState.RUNNING }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(ticking, lifecycle) {
         now = SystemClock.elapsedRealtime()
-        var last = 0L
+        // A plain delay (not the frame clock) so idle frames are not requested at the display's 120 Hz.
         if (ticking) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                val t = withFrameMillis { it }
-                if (t - last >= 33) { last = t; now = SystemClock.elapsedRealtime() }
-            }
+            while (true) { now = SystemClock.elapsedRealtime(); delay(50) }
         }
     }
 

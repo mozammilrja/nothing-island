@@ -263,7 +263,7 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
                 val title = w.title?.toString().orEmpty()
                 if (SECURE_TITLES.any { title.contains(it, ignoreCase = true) }) secure = true
                 if (r.top > 0 || r.width() < sw / 2) continue
-                if (r.height() in 1..400) bar = true
+                if (r.height() in 1..400) { bar = true; measureStatusBar(w, r) }
                 if (r.height() > sh / 2) shade = true
             }
         }
@@ -276,6 +276,37 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         val locked = keyguard().isKeyguardLocked
         val next = e.copy(statusBarVisible = bar, shadeOpen = shade, secureScreen = secure, landscape = landscape, locked = locked)
         if (next != e) runtime.setEnvironment(next)
+    }
+
+    /**
+     * Finds how far the island may extend before reaching the clock on the left or the icons on the right, from
+     * the bounds of the status bar's views. Only bounds are read, never text.
+     */
+    private fun measureStatusBar(w: AccessibilityWindowInfo, bar: Rect) {
+        val v = view ?: return
+        val root = runCatching { w.root }.getOrNull()
+        if (root == null) { Log.i(TAG, "status bar root unavailable"); return }
+        val cx = v.geometry.cx
+        var left = 0f
+        var right = Float.MAX_VALUE
+        val r = Rect()
+        val stack = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        stack.add(root)
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 300) {
+            val n = stack.removeLast(); visited++
+            n.getBoundsInScreen(r)
+            // Any view (leaf or group, e.g. the icon area that also holds the network speed text) lying wholly on one
+            // side of the camera marks content the island must not cover.
+            if (n.isVisibleToUser && !r.isEmpty && r.width() < bar.width() / 2 && r.top < bar.bottom && !(r.left < cx && r.right > cx)) {
+                if (r.right <= cx) left = maxOf(left, r.right.toFloat()) else right = minOf(right, r.left.toFloat())
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
+        }
+        val margin = 6 * resources.displayMetrics.density
+        val half = minOf(cx - left, right - cx) - margin
+        val limit = if (half > 0 && (left > 0f || right < Float.MAX_VALUE)) half else Float.MAX_VALUE
+        if (kotlin.math.abs(limit - v.maxHalfWidth) > 2f) { Log.i(TAG, "status bar clear: left=$left right=$right visited=$visited half=$limit"); v.maxHalfWidth = limit }
     }
 
     override fun onInterrupt() {}
