@@ -209,8 +209,15 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         v.doubleTapEnabled = s.gesture(Gesture.DOUBLE_TAP) != dev.island.model.GestureAction.NONE
     }
 
-    override fun onWindow(screenRect: Rect, touchable: Boolean) {
+    override fun onWindow(rect: Rect, touchable: Boolean) {
         val v = view ?: return
+        // Portrait: the window never moves, it only grows or shrinks downwards. Android animates a change of window
+        // position, which made the whole island slide sideways after a notification closed. A full-width strip from
+        // the top only covers the status bar (nothing to tap there; the shade gesture is handled by the system).
+        val screenRect = if (isLandscape()) rect else {
+            val w = resources.displayMetrics.widthPixels
+            Rect(0, 0, w, rect.bottom.coerceAtLeast(1))
+        }
         if (lp.x == screenRect.left && lp.y == screenRect.top && lp.width == screenRect.width() && lp.height == screenRect.height() &&
             ((lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) == 0) == touchable) return
         lp.x = screenRect.left; lp.y = screenRect.top

@@ -1129,6 +1129,13 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private var downY = 0f
     private var downZone: Zone? = null
     private var longFired = false
+    /** The current touch began beside the island (the window is wider than the island): treat it as outside. */
+    private var touchOutside = false
+
+    private fun onIsland(x: Float, y: Float): Boolean {
+        val m = dp(6f)
+        return shapeBounds().any { RectF(it).apply { inset(-m, -m) }.contains(x, y) }
+    }
     private var lastTapAt = 0L
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val pendingTap = Runnable { downZone.let { z -> emit(Gesture.TAP, z) } }
@@ -1221,14 +1228,17 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         when (e.actionMasked) {
             MotionEvent.ACTION_OUTSIDE -> listener?.onGesture(Gesture.SWIPE_UP, null, "outside")
             MotionEvent.ACTION_DOWN -> {
+                touchOutside = !onIsland(ex(e), ey(e))
+                if (touchOutside) { listener?.onGesture(Gesture.SWIPE_UP, null, "outside"); return true }
                 downX = ex(e); downY = ey(e); longFired = false
                 downZone = zoneAt(ex(e), ey(e))
                 animatePress(if (state.expanded) 0.985f else 0.94f)
                 postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
             }
-            MotionEvent.ACTION_MOVE -> if (hypot(ex(e) - downX, ey(e) - downY) > slop) removeCallbacks(longPress)
+            MotionEvent.ACTION_MOVE -> if (touchOutside) return true else if (hypot(ex(e) - downX, ey(e) - downY) > slop) removeCallbacks(longPress)
             MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); animatePress(1f) }
             MotionEvent.ACTION_UP -> {
+                if (touchOutside) return true
                 removeCallbacks(longPress)
                 animatePress(1f)
                 if (longFired) return true
