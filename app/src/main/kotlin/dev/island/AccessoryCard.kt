@@ -92,7 +92,7 @@ class AccessoryCard(private val context: Context, private val wm: WindowManager)
         private var offset = 1f // 0 = shown, 1 = below the screen
         private var anim: ValueAnimator? = null
 
-        fun enter() = animateTo(0f, 520, PathInterpolator(0.2f, 1.25f, 0.3f, 1f), null)
+        fun enter() = animateTo(0f, 340, PathInterpolator(0.15f, 1.15f, 0.3f, 1f), null)
         fun exit(done: () -> Unit) = animateTo(1f, 260, PathInterpolator(0.4f, 0f, 1f, 1f), done)
 
         private fun animateTo(target: Float, ms: Long, interp: android.view.animation.Interpolator, done: (() -> Unit)?) {
