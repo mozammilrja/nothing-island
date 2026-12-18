@@ -260,9 +260,14 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         val s = side.coerceAtMost((limit - h0 / 2).coerceAtLeast(0f))
         return RectF(cx - h0 / 2 - s, top, cx + h0 / 2 + s, top + h0)
     }
+    /**
+     * Expanded cards start at the very top of the screen in portrait, so they cover the status bar's clock and icons
+     * while open (other apps can't hide those). The content grid still lines up with the camera row.
+     */
     private fun expanded(extra: Float): RectF {
         val w = expandedWidth()
-        return RectF(cx - w / 2, top, cx + w / 2, top + h0 + dp(extra))
+        val cardTop = if (state.landscape) top else 0f
+        return RectF(cx - w / 2, cardTop, cx + w / 2, top + h0 + dp(extra))
     }
 
     private fun compactSide(a: IslandActivity?): Float = maxOf(pillSide, when (a?.type) {
@@ -598,9 +603,10 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         return if (text.measureText(sub.replace('\n', ' ')) > width) 2 else 1
     }
 
+    /** Screen width minus the user's margin (not scaled by the size setting, so it still covers the status icons). */
     private fun expandedWidth(): Float {
         val m = config.expandedMarginDp * d
-        return min(geometry.screenW - 2 * m, dp(420f))
+        return min(geometry.screenW - 2 * m, 480f * d)
     }
 
     private fun drawNotification(c: Canvas, a: IslandActivity, s: IslandUiState, alpha: Int, active: Boolean) {

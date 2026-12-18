@@ -19,3 +19,6 @@
 - Navigation only reaches the island through the navigation app's notification. If that app's notifications are
   blocked (Google Maps was blocked on the test phone), nothing can be shown; the Navigation screen detects this and
   links to the app's notification settings. Screen content of other apps is never read.
+
+- Android does not let other apps hide the status bar's clock and icons. Instead, expanded island cards start at
+  the top edge and span the screen (minus the margin setting), so they cover the status bar while open.
