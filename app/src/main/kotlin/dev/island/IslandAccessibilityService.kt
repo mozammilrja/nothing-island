@@ -108,9 +108,9 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
     override fun onServiceConnected() {
         instance = this
         wm = getSystemService(WindowManager::class.java)
-        val card = AccessoryCard(this, wm).also { accessoryCard = it }
-        runtime.bluetooth.cardHost = { name, battery ->
-            card.show(name, battery) {
+        val card = AccessoryCard(this, wm, runtime.bluetooth::dismissPopup).also { accessoryCard = it }
+        runtime.bluetooth.cardHost = { activity ->
+            card.show(activity) {
                 runCatching { startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
             true
@@ -269,10 +269,8 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
     /** Carries out what a gesture asked for; also used by the in-app live preview so it behaves like the island. */
     fun perform(fx: HostEffect?) {
         when (fx) {
-            is HostEffect.Launch -> send(fx.intent)
-            is HostEffect.LaunchApp -> packageManager.getLaunchIntentForPackage(fx.packageName)?.let {
-                runCatching { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }
+            is HostEffect.Launch -> if (!send(fx.intent)) fx.fallbackPackage?.let(::launchApp)
+            is HostEffect.LaunchApp -> launchApp(fx.packageName)
             is HostEffect.Reply -> runCatching {
                 startActivity(ReplyActivity.intent(this, fx.activityId, fx.actionId, fx.label).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
@@ -285,8 +283,14 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         }
     }
 
+    private fun launchApp(packageName: String) {
+        runCatching {
+            packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+    }
+
     /** Fires a PendingIntent from the island; the user's tap is what allows it to open a screen. */
-    private fun send(pi: PendingIntent) {
+    private fun send(pi: PendingIntent): Boolean {
         val opts = ActivityOptions.makeBasic().apply {
             if (Build.VERSION.SDK_INT >= 36) {
                 setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS)
@@ -295,7 +299,7 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
                 setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
             }
         }.toBundle()
-        runCatching { pi.send(this, 0, null, null, null, null, opts) }
+        return runCatching { pi.send(this, 0, null, null, null, null, opts) }.isSuccess
     }
 
     private fun haptic(primitive: Int) {

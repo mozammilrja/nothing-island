@@ -12,10 +12,12 @@ import android.os.SystemClock
 import android.view.View
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.island.model.AccessoryStyle
 import dev.island.model.ActionStyle
 import dev.island.model.ActivityAction
 import dev.island.model.ActivityType
 import dev.island.model.Chrono
+import dev.island.model.EarbudBattery
 import dev.island.model.Glyph
 import dev.island.model.IslandActivity
 import dev.island.model.IslandMode
@@ -210,6 +212,33 @@ class IslandGalleryTest {
         three("battery", "unplugged", unplugged)
         three("battery", "saver", saver)
 
+        for ((key, model) in mapOf(
+            "air6_pro" to "realme Buds Air6 Pro", "nothing" to "Nothing Ear (a) Yellow",
+            "stem" to "AirPods Pro", "buds" to "Galaxy Buds2 Pro Black",
+            "headphones" to "WH-1000XM5", "speaker" to "JBL Flip 6 Blue",
+        )) {
+            val style = AccessoryStyle.resolve(model, null)
+            val card = bt.copy(title = model, persistent = false, glyph = Glyph.BLUETOOTH, popup = true, accessory = style, progress = 1f, trailing = "100%")
+            val state = IslandUiState(mode = IslandMode.NOTIFICATION, expanded = true, primary = card)
+            out += Shot("bluetooth", key, model, state)
+            if (key == "air6_pro") {
+                out += Shot("bluetooth", "air6_parts", "Independent left, right and case readings",
+                    state.copy(primary = card.copy(earbudBattery = EarbudBattery(left = 82, right = 19, case = 100))))
+                out += Shot("bluetooth", "air6_open", "Long name with unknown case level",
+                    state.copy(primary = card.copy(title = "My favourite realme Buds Air 6 Pro",
+                        earbudBattery = EarbudBattery(left = 100, right = 98))), RenderConfig(expandedPalette = IslandPalette.Light))
+                out += Shot("bluetooth", "air6_waiting", "Only the overall reading is available",
+                    state.copy(primary = card.copy(earbudBattery = EarbudBattery())))
+                out += Shot("bluetooth", "long_name", "Renamed earbuds", state.copy(primary = card.copy(
+                    title = "My favourite realme Buds Air 6 Pro", progress = 0.15f, trailing = "15%")))
+                val waiting = card.copy(progress = null, trailing = "Connected")
+                out += Shot("bluetooth", "no_battery", "Waiting for battery level", state.copy(primary = waiting),
+                    RenderConfig(expandedPalette = IslandPalette.Light))
+                out += Shot("bluetooth", "empty", "Discharged earbuds", state.copy(primary = card.copy(progress = 0f, trailing = "0%")))
+                out += Shot("bluetooth", "battery_off", "Battery display disabled", state.copy(primary = waiting.copy(showAccessoryBattery = false)))
+                out += Shot("bluetooth", "air6_compact", "Compact earbuds", IslandUiState(mode = IslandMode.COMPACT, primary = card.copy(popup = false)))
+            }
+        }
         three("bluetooth", "connected", bt)
         three("bluetooth", "disconnected", btOff)
         three("bluetooth", "audio_output", audioOut)
@@ -327,7 +356,8 @@ class IslandGalleryTest {
     )
 
     private val profileShots = listOf("core/idle", "timers/timer_compact", "music/playing_compact", "battery/charging_compact",
-        "multiple/split_timer_music", "notifications/message", "notifications/message_long", "music/playing_expanded",
+        "multiple/split_timer_music", "bluetooth/long_name", "bluetooth/air6_parts", "bluetooth/air6_open",
+        "notifications/message", "notifications/message_long", "music/playing_expanded",
         "calls/incoming_expanded", "navigation/maps_style_expanded", "timers/timer_expanded", "multiple/stack_list")
 
     @Test
@@ -390,6 +420,23 @@ class IslandGalleryTest {
         val lensRef = if (pal.light) Color.BLACK else pal.surface
         val issues = ArrayList<String>()
         val main = shapes.firstOrNull() ?: return issues
+        // The battery body is above the percentage and must remain visible even before a reading.
+        val card = s.primary
+        if (card?.type == ActivityType.BLUETOOTH && card.popup && s.expanded && card.earbudBattery == null) {
+            var outline = false
+            var fill = false
+            val level = card.progress
+            val tint = pal.accent(if (level != null && level <= 0.2f) IslandRenderer.RED else IslandRenderer.GREEN)
+            for (y in (main.bottom - 80 * density).toInt()..(main.bottom - 57 * density).toInt()) {
+                for (x in (main.right - 65 * density).toInt()..(main.right - 26 * density).toInt()) {
+                    val pixel = bmp.getPixel(x, y)
+                    if (pixel == pal.secondary) outline = true
+                    if (pixel == tint) fill = true
+                }
+            }
+            if (outline != card.showAccessoryBattery) issues += "wrong accessory battery visibility"
+            if (fill != (card.showAccessoryBattery && level != null && level > 0f)) issues += "wrong accessory battery fill"
+        }
         // 1. Visible content touching the inside edge of the main shape (= cut off by the rounded clip).
         val band = 3
         // Only the straight top and bottom edges, between the rounded ends.

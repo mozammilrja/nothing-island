@@ -194,8 +194,17 @@ fun BluetoothScreen(vm: AppViewModel, back: () -> Unit) {
         item { StatusRow("Bluetooth permission", st.bluetooth, "Needed to see device names", "Allow") { request.launch(Manifest.permission.BLUETOOTH_CONNECT) } }
         item { SwitchRow("Earbuds & speakers", s.bluetoothEnabled, { v -> vm.update { it.copy(bluetoothEnabled = v) } }) }
         item { SwitchRow("Battery level", s.bluetoothBattery, { v -> vm.update { it.copy(bluetoothBattery = v) } }, "When the device reports it to Android") }
-        item { SwitchRow("Popup when connected", s.bluetoothPopup, { v -> vm.update { it.copy(bluetoothPopup = v) } }, "A big card with your earbuds, name and battery") }
-        item { SwitchRow("Card from the bottom", s.bluetoothCard, { v -> vm.update { it.copy(bluetoothCard = v) } }, "Off: the island opens into the card instead", enabled = s.bluetoothPopup) }
+        item { SwitchRow("Popup when connected", s.bluetoothPopup, { v -> vm.update { it.copy(bluetoothPopup = v) } }, "Show the device name and available battery level") }
+        if (s.bluetoothPopup) {
+            item {
+                ChoiceRow("Popup position", listOf(false, true), s.bluetoothCard,
+                    { bottom -> if (bottom) "Bottom" else "Top island" },
+                    { bottom -> vm.update { it.copy(bluetoothCard = bottom) } })
+            }
+            if (s.bluetoothEnabled && st.overlayRunning && s.enabled) {
+                item { NavRow("Preview earbuds popup") { vm.runtime.bluetooth.preview() } }
+            }
+        }
         item { SwitchRow("Disconnect", s.bluetoothDisconnect, { v -> vm.update { it.copy(bluetoothDisconnect = v) } }) }
     }
 }

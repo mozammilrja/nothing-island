@@ -15,6 +15,13 @@ class SettingsTest {
         assertEquals(false, IslandSettings.decode("{\"idleVisible\":false}").idleVisible)
     }
 
+    @Test fun `the top island is the default and an explicit bottom choice survives reload`() {
+        assertEquals(false, IslandSettings().bluetoothCard)
+        assertEquals(false, IslandSettings.decode("""{"musicEnabled":false}""").bluetoothCard)
+        val bottom = IslandSettings(bluetoothCard = true)
+        assertEquals(bottom, IslandSettings.decode(IslandSettings.encode(bottom)))
+    }
+
     @Test fun `missing gesture uses default`() {
         val s = IslandSettings(gestures = emptyMap())
         assertEquals(GestureAction.EXPAND, s.gesture(Gesture.LONG_PRESS))

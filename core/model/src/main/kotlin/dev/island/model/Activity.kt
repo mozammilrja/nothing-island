@@ -154,6 +154,12 @@ data class IslandActivity(
     val count: Int = 1,
     /** Opens as a big card when it arrives (accessory connected), then goes away on its own. */
     val popup: Boolean = false,
+    /** Shape and finish resolved from the connected audio device, without retaining its address. */
+    val accessory: AccessoryStyle? = null,
+    /** Keep the battery visible while waiting for a reading, unless the user disabled it. */
+    val showAccessoryBattery: Boolean = true,
+    /** Separate readings for compatible earbud sets. The overall level remains in [progress]. */
+    val earbudBattery: EarbudBattery? = null,
     /** Where the data comes from, shown in diagnostics: native, notification-derived or system. */
     val origin: Origin = Origin.SYSTEM,
 ) {

@@ -56,6 +56,7 @@ Statuses:
 | Charging power in watts | Partial (Android) | Only when the device reports current and voltage; never estimated |
 | Charging time remaining | Restricted | Not exposed reliably; not shown |
 | Bluetooth audio connect / disconnect | Needs device check | |
+| Earbuds popup preview | Verified | Top island showed “realme Buds Air6 Pro” without a preview suffix |
 | Bluetooth battery level | Partial (Android) | Only when the headset reports it |
 | Ringer / silent | Verified | Silent and Vibrate pills seen on the Phone (2a) |
 | DND on/off, flashlight, battery saver | Needs device check | |

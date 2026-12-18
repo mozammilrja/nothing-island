@@ -91,6 +91,22 @@ class OrchestratorTest {
         assertEquals("song", o.state.value.primary?.id)
     }
 
+    @Test fun `earbuds expand over music and update battery in place before returning to music`() = runTest {
+        val o = engine()
+        val song = live("media:player", ActivityType.MEDIA, PriorityClass.MUSIC)
+        o.setPersistent("media", listOf(song))
+        val card = transient("bt:conn", ActivityType.BLUETOOTH, PriorityClass.BACKGROUND).copy(popup = true)
+        o.post(card)
+        assertTrue(o.state.value.expanded)
+        assertEquals(card, o.state.value.primary)
+        o.post(card.copy(progress = 0.8f))
+        assertEquals(0, o.state.value.queued)
+        assertEquals(0.8f, o.state.value.primary?.progress)
+        advanceTimeBy(4_001); runCurrent()
+        assertEquals(song, o.state.value.primary)
+        assertFalse(o.state.value.expanded)
+    }
+
     @Test fun `queued transients show one after another`() = runTest {
         val o = engine()
         o.post(transient("a", timeout = 1_000))

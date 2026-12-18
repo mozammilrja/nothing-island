@@ -17,8 +17,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
-import android.graphics.fonts.Font
-import android.graphics.fonts.FontFamily
 import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
@@ -28,6 +26,7 @@ import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
+import dev.island.model.AccessoryStyle
 import dev.island.model.ActionStyle
 import dev.island.model.ActivityAction
 import dev.island.model.ActivityType
@@ -44,6 +43,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -137,6 +137,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
 
     // Paint.
     private val glyphs = Glyphs()
+    private val accessoryArtwork = AccessoryArtwork()
     private val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     private val surfacePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -153,11 +154,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private val artPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val regular = Typeface.create(Typeface.DEFAULT, 400, false)
     private val medium = Typeface.create(Typeface.DEFAULT, 600, false)
-    private val dotFace: Typeface = runCatching {
-        val font = Font.Builder(resources, dev.island.designsystem.R.font.doto)
-            .setFontVariationSettings("'wght' 800, 'ROND' 100").build()
-        Typeface.CustomFallbackBuilder(FontFamily.Builder(font).build()).build()
-    }.getOrDefault(Typeface.MONOSPACE)
+    private val dotFace = dotTypeface(resources)
+    private val earbuds = EarbudBatteryRow(accessoryArtwork, dotFace)
     private val path = Path()
     private val loc = IntArray(2)
     private val tmp = RectF()
@@ -312,7 +310,11 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
                 val below = max(5.5f + nameLine + LINE * lines + DESCENT, NOTIF_AVATAR_DY + NOTIF_AVATAR / 2)
                 below - h0 / 2 / dp(1f) + (if (hasActions(a, s)) NOTIF_ROW_GAP + BUTTON_H else 0f) + NOTIF_BOTTOM
             }
-            ActivityType.BLUETOOTH -> if (a.popup) BODY_GAP + ACCESSORY_ART + BOTTOM else BODY_GAP + 18f + (if (safeSubtitle(a, s).isNotBlank()) LINE else 0f) + DESCENT + (if (a.progress != null) 13f else 0f) + BOTTOM
+            ActivityType.BLUETOOTH -> when {
+                !a.popup -> BODY_GAP + 18f + (if (safeSubtitle(a, s).isNotBlank()) LINE else 0f) + DESCENT + (if (a.progress != null) 13f else 0f) + BOTTOM
+                a.earbudBattery != null && a.showAccessoryBattery -> BODY_GAP + EARBUD_TITLE + EarbudBatteryRow.HEIGHT_DP + BOTTOM
+                else -> BODY_GAP + ACCESSORY_ART + BOTTOM
+            }
             ActivityType.MEDIA -> BODY_GAP + 60f + (if (config.showProgress && (a.media?.durationMs ?: 0) > 0) 58f else 30f) + 38f
             ActivityType.INCOMING_CALL -> BODY_GAP + 56f + BOTTOM + 2f
             ActivityType.ONGOING_CALL -> BODY_GAP + 54f + BOTTOM + 2f
@@ -474,6 +476,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private fun drawLeading(c: Canvas, a: IslandActivity, x: Float, size: Float, alpha: Int, s: IslandUiState) {
         val img = a.imageKey?.let { images.image(it) }
         when {
+            a.accessory != null -> accessoryArtwork.draw(c, a.accessory!!, x, cy, size * 1.2f, alpha)
             a.type == ActivityType.MEDIA && config.showArt && !s.redact -> drawArt(c, img, a.iconKey, RectF(x - size / 2, cy - size / 2, x + size / 2, cy + size / 2), dp(7f), alpha)
             a.type == ActivityType.NAVIGATION && img != null -> drawArt(c, img, null, RectF(x - size / 2, cy - size / 2, x + size / 2, cy + size / 2), 0f, alpha, fit = true)
             a.type == ActivityType.RECORDING -> {
@@ -874,57 +877,49 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         if (hasActions(a, s)) capsuleRow(c, a, y + dp(ROW_GAP), alpha, active)
     }
 
-    /**
-     * Accessory popup (earbuds or headphones connected): a drawing of the earbuds, the device name, and the battery
-     * as a dot ring when the accessory reports it. No battery is shown when it doesn't: never a made-up number.
-     */
+    /** Keep status beside the camera and give long Bluetooth names two lines below it. */
     private fun drawAccessory(c: Canvas, a: IslandActivity, alpha: Int) {
-        header(c, a, alpha)
-        val art = dp(ACCESSORY_ART)
+        val battery = a.progress?.coerceIn(0f, 1f)
+        val width = expandedWidth() - 2 * padX
+        val style = a.accessory ?: AccessoryStyle.resolve(a.title, null)
+        val levels = a.earbudBattery?.takeIf { a.showAccessoryBattery }
+        val status = if (levels != null && levels.left == null && levels.right == null && battery != null) {
+            "${a.subtitle} · ${(battery * 100).roundToInt()}%"
+        } else a.subtitle
+        header(c, a, alpha, status, pal.accent(GREEN), medium)
+        if (levels != null) {
+            val size = fitSize(a.title, medium, 19f, 15f, width) ?: 15f
+            val name = TextUtils.ellipsize(a.title, text, width, TextUtils.TruncateAt.END).toString()
+            txt(c, name, cur.centerX() - text.measureText(name) / 2, bodyTop + dp(16f), size, ink, alpha, medium)
+            earbuds.draw(c, style, levels, cur.centerX(), bodyTop + dp(EARBUD_TITLE), width, dp(1f), pal, alpha, config.dotDigits)
+            return
+        }
+        val art = min(dp(ACCESSORY_ART), width * 0.26f)
+        val mid = bodyTop + dp(ACCESSORY_ART / 2)
         val left = cur.left + padX
-        val top = bodyTop
-        drawEarbuds(c, left + art / 2, top + art / 2, art, alpha)
-        val tx = left + art + dp(16f)
-        val ringR = dp(22f)
-        val battery = a.progress
-        val textRight = cur.right - padX - (if (battery != null) ringR * 2 + dp(14f) else 0f)
-        txt(c, a.title, tx, top + art / 2 - dp(4f), 19f, ink, alpha, medium, maxW = textRight - tx)
-        txt(c, a.subtitle.ifBlank { "Connected" }, tx, top + art / 2 + dp(20f), 15f, body, alpha, regular, maxW = textRight - tx)
-        if (battery != null) {
-            val rcx = cur.right - padX - ringR; val rcy = top + art / 2
-            val n = 24
-            val lit = (battery.coerceIn(0f, 1f) * n).toInt()
-            val on = if (battery <= 0.2f) RED else GREEN
-            for (i in 0 until n) {
-                val ang = -Math.PI / 2 + 2 * Math.PI * i / n
-                fill.color = if (i < lit) on else gray; fill.alpha = alpha * (if (i < lit) 255 else 90) / 255
-                c.drawCircle(rcx + ringR * kotlin.math.cos(ang).toFloat(), rcy + ringR * kotlin.math.sin(ang).toFloat(), dp(1.8f), fill)
-            }
-            val pct = "${(battery * 100).toInt()}"
-            text.textSize = dp(16f); text.typeface = medium
-            txt(c, pct, rcx + text.measureText(pct) / 2, rcy + dp(6f), 16f, ink, alpha, medium, right = true)
+        accessoryArtwork.draw(c, style, left + art / 2, mid, art, alpha)
+        val batteryWidth = min(dp(48f), width * 0.18f)
+        val gap = min(dp(14f), width * 0.05f)
+        val tx = left + art + gap
+        val nameWidth = width - art - gap - (if (a.showAccessoryBattery) batteryWidth + gap else 0f)
+        val fontSize = fitSize(a.title, medium, 19f, 16f, nameWidth)
+        if (fontSize != null) {
+            txt(c, a.title, tx, mid + dp(fontSize * 0.35f), fontSize, ink, alpha, medium, maxW = nameWidth)
+        } else {
+            multiline(c, a.title, tx, mid + dp(6f - LINE / 2), nameWidth, 2, 17f, ink, alpha, medium)
         }
-    }
-
-    /** Two simple earbuds (round head, short stem), drawn so no product artwork is needed. */
-    private fun drawEarbuds(c: Canvas, cx: Float, cy: Float, size: Float, alpha: Int) {
-        fill.color = button; fill.alpha = alpha
-        c.drawRoundRect(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2, size * 0.28f, size * 0.28f, fill)
-        val head = size * 0.16f
-        val stemW = size * 0.11f
-        val stemH = size * 0.34f
-        for (side in intArrayOf(-1, 1)) {
-            val hx = cx + side * size * 0.17f
-            val hy = cy - size * 0.12f
-            c.save()
-            c.rotate(side * 12f, hx, hy)
-            fill.color = ink; fill.alpha = alpha
-            c.drawRoundRect(hx - stemW / 2, hy, hx + stemW / 2, hy + stemH + head * 0.4f, stemW / 2, stemW / 2, fill)
-            c.drawCircle(hx, hy, head, fill)
-            fill.color = pal.surface; fill.alpha = alpha * 160 / 255
-            c.drawCircle(hx + side * head * 0.15f, hy - head * 0.1f, head * 0.38f, fill)
-            c.restore()
-        }
+        if (!a.showAccessoryBattery) return
+        val batteryX = cur.right - padX - batteryWidth / 2
+        val low = battery != null && battery <= 0.2f
+        val tint = pal.accent(if (low) RED else GREEN)
+        accessoryArtwork.drawBattery(c, batteryX, mid - dp(10f), batteryWidth * 0.75f, battery, gray, tint, alpha)
+        val pct = if (battery == null) "—" else "${(battery * 100).roundToInt()}%"
+        text.typeface = medium
+        text.textSize = dp(15f)
+        val size = 15f * min(1f, batteryWidth / text.measureText(pct))
+        text.textSize = dp(size)
+        val color = if (battery == null) gray else if (low) tint else ink
+        txt(c, pct, batteryX - text.measureText(pct) / 2, mid + dp(18f), size, color, alpha, medium)
     }
 
     private fun hasActions(a: IslandActivity, s: IslandUiState) = config.showActions && a.actions.isNotEmpty() && !(s.redact && a.sensitive)
@@ -1072,16 +1067,16 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     }
 
     /** Up to [maxLines] lines of wrapped text, the last one ellipsized. */
-    private fun multiline(c: Canvas, s: String, x: Float, firstBaseline: Float, w: Float, maxLines: Int, sizeDp: Float, color: Int, alpha: Int) {
-        text.textSize = dp(sizeDp); text.typeface = regular
+    private fun multiline(c: Canvas, s: String, x: Float, firstBaseline: Float, w: Float, maxLines: Int, sizeDp: Float, color: Int, alpha: Int, face: Typeface = regular) {
+        text.textSize = dp(sizeDp); text.typeface = face
         var rest = s.replace('\n', ' ').trim()
         var y = firstBaseline
         for (i in 0 until maxLines) {
             if (rest.isEmpty()) return
-            if (i == maxLines - 1) { txt(c, rest, x, y, sizeDp, color, alpha, regular, maxW = w); return }
+            if (i == maxLines - 1) { txt(c, rest, x, y, sizeDp, color, alpha, face, maxW = w); return }
             var n = text.breakText(rest, true, w, null)
             if (n < rest.length) rest.lastIndexOf(' ', n).takeIf { it > 0 }?.let { n = it }
-            txt(c, rest.substring(0, n), x, y, sizeDp, color, alpha, regular, maxW = w)
+            txt(c, rest.substring(0, n), x, y, sizeDp, color, alpha, face, maxW = w)
             rest = rest.substring(n).trimStart()
             y += dp(LINE)
         }
@@ -1362,6 +1357,10 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         }
         if (isUnlockAnim(p)) return "Phone unlocked"
         val title = if (s.redact && p.sensitive) p.appName else p.title
+        p.earbudBattery?.takeIf { p.showAccessoryBattery }?.let { levels ->
+            fun percent(level: Int?) = if (level == null) "unavailable" else "$level%"
+            return "$title, ${p.subtitle}, left ${percent(levels.left)}, case ${percent(levels.case)}, right ${percent(levels.right)}"
+        }
         return listOfNotNull(p.appName.takeIf { it.isNotBlank() }, title, trailingText(p)).joinToString(", ")
     }
 
@@ -1390,6 +1389,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         private const val MIN_TOP_GAP = 6f
         private const val BODY_GAP = 10f
         private const val ACCESSORY_ART = 76f
+        private const val EARBUD_TITLE = 29f
         private const val BOTTOM = 20f
         private const val LINE = 23f
         private const val DESCENT = 6f

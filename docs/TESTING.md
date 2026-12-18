@@ -13,6 +13,10 @@
 
 Manual device checks are listed in [FEATURE_MATRIX.md](FEATURE_MATRIX.md).
 
+With Bluetooth earbuds connected and **Top island** selected, tap **Preview earbuds popup**.
+Check that the top card shows the device name without “(preview)”. In a debug build,
+`adb shell am broadcast -n dev.island/.widgets.DebugEarbuds` triggers the same popup.
+
 ## Commands
 ```sh
 ./gradlew test                                     # all JVM tests

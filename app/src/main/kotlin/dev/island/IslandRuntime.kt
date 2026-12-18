@@ -56,12 +56,18 @@ import javax.inject.Singleton
 
 /** What the host (the accessibility service) must do after a gesture. */
 sealed interface HostEffect {
-    data class Launch(val intent: PendingIntent) : HostEffect
+    data class Launch(val intent: PendingIntent, val fallbackPackage: String? = null) : HostEffect
     data class LaunchApp(val packageName: String) : HostEffect
     data class Reply(val activityId: String, val actionId: String, val label: String) : HostEffect
     data object OpenTroubleshooting : HostEffect
     data object InCallScreen : HostEffect
     data object OpenShade : HostEffect
+}
+
+/** Keep the tapped player as a fallback if Android cancels its session activity before delivery. */
+internal fun openPlayer(packageName: String, intent: PendingIntent?): HostEffect {
+    if (intent == null || !intent.isActivity) return HostEffect.LaunchApp(packageName)
+    return HostEffect.Launch(intent, fallbackPackage = packageName)
 }
 
 /**
@@ -250,7 +256,7 @@ class IslandRuntime @Inject constructor(
         // Resting island (nothing showing): tap reopens recent music, swipe down opens the shade as the status bar would.
         if (target == null && st.mode == IslandMode.IDLE) {
             return when (g) {
-                Gesture.TAP -> media.sessionIntent()?.let { HostEffect.Launch(it) }
+                Gesture.TAP -> media.sessionPackage?.let { openPlayer(it, media.sessionIntent(it)) }
                 Gesture.SWIPE_DOWN -> HostEffect.OpenShade
                 else -> null
             }
@@ -270,6 +276,7 @@ class IslandRuntime @Inject constructor(
             GestureAction.EXPAND -> { if (target != null) o.intent(UserIntent.Expand(target.id)); null }
             GestureAction.COLLAPSE -> { o.intent(UserIntent.Collapse); null }
             GestureAction.DISMISS -> {
+                if (target?.type == ActivityType.BLUETOOTH) bluetooth.dismissPopup()
                 if (target != null && !target.persistent) o.intent(UserIntent.DismissTransient) else o.intent(UserIntent.Collapse)
                 null
             }
@@ -291,10 +298,13 @@ class IslandRuntime @Inject constructor(
             return HostEffect.InCallScreen
         }
         val pi = providerFor(target)?.openIntent(target.id)
+        if (target.type == ActivityType.BLUETOOTH) bluetooth.dismissPopup()
         if (!target.persistent) o.intent(UserIntent.DismissTransient) else if (_state.value.expanded) o.intent(UserIntent.Collapse)
+        val pkg = target.packageName
         return when {
+            target.type == ActivityType.MEDIA && pkg != null -> openPlayer(pkg, pi)
             pi != null -> HostEffect.Launch(pi)
-            target.packageName != null -> HostEffect.LaunchApp(target.packageName!!)
+            pkg != null -> HostEffect.LaunchApp(pkg)
             else -> { o.intent(UserIntent.Expand(target.id)); null }
         }
     }

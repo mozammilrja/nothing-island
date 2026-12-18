@@ -53,6 +53,8 @@
   appears at full size instead of growing from a dot, and screen-on is read from the display state.
   "Lock & unlock" (padlock and "Unlocked" text) is off by default and switched off once for existing installs.
 
+- Verified on the Phone (2a) that the earbuds preview opens in the top island and shows the device name without “(preview)”.
+
 ## Next
 - Try Settings → Backup & restore export and import on the phone; start a Google Maps route and confirm the island shows it.
 - Connect the phone and run `IslandGalleryTest`, then review the PNGs; re-measure stopwatch-screen CPU.

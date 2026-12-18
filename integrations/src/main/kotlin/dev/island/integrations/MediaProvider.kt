@@ -111,11 +111,16 @@ class MediaProvider @Inject constructor(
     /** True while a media app has a playing or paused session, even after the island stopped showing it. */
     val hasSession: Boolean get() = active() != null
 
-    /** The screen of the most recent media app, for tapping the resting island. */
-    fun sessionIntent(): PendingIntent? = active()?.sessionActivity
+    /** The resting island can reopen a player even if it publishes no session activity. */
+    val sessionPackage: String? get() = active()?.packageName
 
-    private fun active(): MediaController? {
-        val live = callbacks.keys.filter { it.metadata != null }
+    /** A tap can arrive just after another player took over. Only use the displayed player's session. */
+    fun sessionIntent(packageName: String? = null): PendingIntent? = runCatching {
+        active(packageName)?.sessionActivity
+    }.getOrNull()
+
+    private fun active(packageName: String? = null): MediaController? {
+        val live = callbacks.keys.filter { (packageName == null || it.packageName == packageName) && it.metadata != null }
         return live.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: live.firstOrNull { it.playbackState?.state in PAUSED_STATES }
     }
@@ -237,7 +242,7 @@ class MediaProvider @Inject constructor(
         return ActionResult.Done
     }
 
-    override fun openIntent(activityId: String): PendingIntent? = active()?.sessionActivity
+    override fun openIntent(activityId: String): PendingIntent? = sessionIntent(activityId.removePrefix("$id:"))
 
     companion object {
         private val PAUSED_STATES = setOf(PlaybackState.STATE_PAUSED, PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING)

@@ -8,12 +8,9 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
@@ -22,6 +19,13 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.PathInterpolator
+import dev.island.model.AccessoryStyle
+import dev.island.model.EarbudBattery
+import dev.island.model.IslandActivity
+import dev.island.overlay.AccessoryArtwork
+import dev.island.overlay.EarbudBatteryRow
+import dev.island.overlay.IslandPalette
+import kotlin.math.roundToInt
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -30,15 +34,19 @@ import kotlin.math.max
  * device name, a large drawing of earbuds and the battery the accessory reports. Swipe down, tap the close button
  * or wait a few seconds to dismiss. Drawn by hand: no product artwork is used.
  */
-class AccessoryCard(private val context: Context, private val wm: WindowManager) {
+class AccessoryCard(private val context: Context, private val wm: WindowManager, private val onDismiss: () -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private var view: CardView? = null
     private val hide = Runnable { dismiss() }
 
-    /** [battery] 0..100 as reported by the accessory, or null when it reports none (nothing is shown then). */
-    fun show(name: String, battery: Int?, onOpen: () -> Unit) {
+    fun show(activity: IslandActivity, onOpen: () -> Unit) {
         val v = view ?: CardView(context).also { add(it) }
-        v.name = name; v.battery = battery; v.onOpen = onOpen
+        v.name = activity.title
+        v.style = activity.accessory ?: AccessoryStyle.resolve(activity.title, null)
+        v.showBattery = activity.showAccessoryBattery
+        v.battery = activity.progress
+        v.parts = activity.earbudBattery
+        v.onOpen = onOpen
         v.invalidate()
         v.enter()
         main.removeCallbacks(hide)
@@ -48,6 +56,7 @@ class AccessoryCard(private val context: Context, private val wm: WindowManager)
     fun dismiss() {
         main.removeCallbacks(hide)
         val v = view ?: return
+        onDismiss()
         v.exit { runCatching { wm.removeView(v) }; if (view === v) view = null }
     }
 
@@ -72,7 +81,12 @@ class AccessoryCard(private val context: Context, private val wm: WindowManager)
     @SuppressLint("ViewConstructor")
     private inner class CardView(ctx: Context) : View(ctx) {
         var name = ""
-        var battery: Int? = null
+        lateinit var style: AccessoryStyle
+        private val artwork = AccessoryArtwork()
+        private val earbuds by lazy { EarbudBatteryRow(artwork, resources) }
+        var parts: EarbudBattery? = null
+        var showBattery = true
+        var battery: Float? = null
         var onOpen: () -> Unit = {}
 
         private val d = ctx.resources.displayMetrics.density
@@ -130,64 +144,29 @@ class AccessoryCard(private val context: Context, private val wm: WindowManager)
             c.drawLine(close.centerX() - k, close.centerY() - k, close.centerX() + k, close.centerY() + k, paint)
             c.drawLine(close.centerX() + k, close.centerY() - k, close.centerX() - k, close.centerY() + k, paint)
 
-            drawEarbuds(c, cx, card.top + dp(160f), dp(150f))
+            parts?.takeIf { showBattery }?.let { levels ->
+                val palette = if (dark) IslandPalette.Dark else IslandPalette.Light
+                earbuds.draw(c, style, levels, cx, card.top + dp(103f), card.width() - dp(32f), dp(1.3f), palette)
+                return
+            }
+            artwork.draw(c, style, cx, card.top + dp(160f), dp(150f))
 
             val b = battery
             val y = card.bottom - dp(38f)
-            if (b != null) {
-                // Battery: a small battery shape filled to the level, and the percentage.
+            if (showBattery) {
                 text.typeface = regular; text.textSize = dp(15f)
-                val pct = "$b%"
+                val pct = if (b == null) "—" else "${(b * 100).roundToInt()}%"
                 val tw = text.measureText(pct)
-                val bw = dp(30f); val bh = dp(14f); val gap = dp(8f)
-                val start = cx - (bw + dp(3f) + gap + tw) / 2
-                paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1.4f); paint.color = dim
-                c.drawRoundRect(start, y - bh / 2 - dp(5f), start + bw, y + bh / 2 - dp(5f), dp(4f), dp(4f), paint)
-                paint.style = Paint.Style.FILL
-                c.drawRoundRect(start + bw + dp(1.5f), y - dp(8.5f), start + bw + dp(3.5f), y - dp(1.5f), dp(1f), dp(1f), paint)
-                paint.color = if (b <= 20) 0xFFFF3B30.toInt() else 0xFF34C759.toInt()
-                val inner = (bw - dp(4f)) * b / 100f
-                c.drawRoundRect(start + dp(2f), y - bh / 2 - dp(3f), start + dp(2f) + inner, y + bh / 2 - dp(7f), dp(2.5f), dp(2.5f), paint)
-                text.color = ink; text.textAlign = Paint.Align.LEFT
-                c.drawText(pct, start + bw + dp(3f) + gap, y, text)
+                val bw = dp(33f); val gap = dp(8f)
+                val start = cx - (bw + gap + tw) / 2
+                val tint = if (b != null && b <= 0.2f) IslandActivity.RED else IslandActivity.GREEN
+                artwork.drawBattery(c, start + bw / 2, y - dp(5f), bw, b, dim, tint.toInt())
+                text.color = if (b == null) dim else ink; text.textAlign = Paint.Align.LEFT
+                c.drawText(pct, start + bw + gap, y, text)
                 text.textAlign = Paint.Align.CENTER
             } else {
                 text.typeface = regular; text.textSize = dp(15f); text.color = dim
                 c.drawText("Connected", cx, y, text)
-            }
-        }
-
-        /** Two earbuds with soft shading: a round head with a dark speaker mesh and a stem, tilted toward each other. */
-        private fun drawEarbuds(c: Canvas, cx: Float, cy: Float, size: Float) {
-            val head = size * 0.2f
-            val stemW = size * 0.13f
-            val stemH = size * 0.42f
-            for (side in intArrayOf(-1, 1)) {
-                val hx = cx + side * size * 0.22f
-                val hy = cy - size * 0.2f
-                c.save()
-                c.rotate(-side * 14f, hx, hy)
-                // Ground shadow.
-                paint.shader = RadialGradient(hx, hy + stemH + head * 0.9f, size * 0.16f, 0x30000000, 0x00000000, Shader.TileMode.CLAMP)
-                c.drawOval(hx - size * 0.16f, hy + stemH + head * 0.75f, hx + size * 0.16f, hy + stemH + head * 1.05f, paint)
-                // Stem and head, lit from the top left.
-                paint.shader = LinearGradient(hx - head, hy - head, hx + head, hy + stemH, 0xFFFFFFFF.toInt(), 0xFFD9D9DE.toInt(), Shader.TileMode.CLAMP)
-                c.drawRoundRect(hx - stemW / 2, hy, hx + stemW / 2, hy + stemH + head * 0.3f, stemW / 2, stemW / 2, paint)
-                paint.shader = RadialGradient(hx - head * 0.35f, hy - head * 0.4f, head * 1.4f, 0xFFFFFFFF.toInt(), 0xFFCFCFD4.toInt(), Shader.TileMode.CLAMP)
-                c.drawCircle(hx, hy, head, paint)
-                paint.shader = null
-                // Outline so the white buds read on a white card.
-                paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1f); paint.color = 0x22000000
-                c.drawCircle(hx, hy, head, paint)
-                c.drawRoundRect(hx - stemW / 2, hy + head * 0.85f, hx + stemW / 2, hy + stemH + head * 0.3f, stemW / 2, stemW / 2, paint)
-                paint.style = Paint.Style.FILL
-                // Speaker mesh, facing inward.
-                paint.color = 0xFF3A3A3C.toInt()
-                c.drawOval(hx - side * head * 0.05f - head * 0.42f, hy - head * 0.32f, hx - side * head * 0.05f + head * 0.42f, hy + head * 0.32f, paint)
-                // Microphone dot at the stem's end.
-                paint.color = 0xFF8E8E93.toInt()
-                c.drawCircle(hx, hy + stemH + head * 0.08f, stemW * 0.18f, paint)
-                c.restore()
             }
         }
 
