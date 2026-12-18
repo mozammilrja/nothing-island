@@ -70,6 +70,8 @@ data class IslandSettings(
     val enabled: Boolean = true,
     /** Check GitHub for new builds and install them (see Updater). */
     val autoUpdate: Boolean = true,
+    /** Notification card for running timers on the lock screen (adds a status-bar icon, so off by default). */
+    val timerLockScreenCard: Boolean = false,
     val onboardingDone: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** ARGB accent used by [ThemeMode.CUSTOM] in the app and for island alerts. */

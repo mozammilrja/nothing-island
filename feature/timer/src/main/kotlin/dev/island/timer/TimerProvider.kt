@@ -1,5 +1,9 @@
 package dev.island.timer
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+
+import kotlinx.coroutines.flow.map
+
 import android.app.PendingIntent
 import android.content.Context
 import android.os.SystemClock
@@ -50,7 +54,9 @@ class TimerProvider @Inject constructor(
     override fun start(sink: ActivitySink) {
         this.sink = sink
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { s ->
-            s.launch(Dispatchers.IO) { repo.syncLive() }
+            s.launch(Dispatchers.IO) {
+                settingsRepo.settings.map { it.timerLockScreenCard }.distinctUntilChanged().collect { repo.syncLive() }
+            }
             s.launch {
                 combine(repo.timersFlow, repo.stopwatchFlow, repo.lapsFlow, settingsRepo.settings) { t, sw, laps, set ->
                     if (LiveSource.TIMERS in set.liveSources) Triple(t, sw, laps) else Triple(emptyList(), null, emptyList())

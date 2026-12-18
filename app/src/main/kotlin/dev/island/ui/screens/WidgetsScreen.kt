@@ -21,6 +21,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.island.designsystem.SwitchRow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -41,7 +43,8 @@ private class WidgetInfo(val title: String, val text: String, val cls: Class<*>,
 
 /** Shows each home-screen widget as it will look and adds it with the system's "Add to home screen" dialog. */
 @Composable
-fun WidgetsScreen() {
+fun WidgetsScreen(vm: dev.island.AppViewModel) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val dark = LocalConfiguration.current.uiMode // redraw when the theme changes
     val manager = remember { AppWidgetManager.getInstance(context) }
@@ -106,12 +109,11 @@ fun WidgetsScreen() {
         item {
             RowCard {
                 Column {
-                    Text("Nothing OS doesn't allow widgets from other apps on the lock screen. These show there instead:",
+                    Text("Nothing OS doesn't allow widgets from other apps on the lock screen. The island shows there instead:",
                         style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(10.dp))
                     listOf(
                         "Island" to "Music, timers, calls and charging around the camera, also when locked",
-                        "Timers" to "A live countdown with Pause, +1 min and Cancel",
                         "Music" to "Android's own media player with your song and controls",
                     ).forEach { (t, d) ->
                         Row(Modifier.padding(vertical = 4.dp)) {
@@ -124,6 +126,11 @@ fun WidgetsScreen() {
                     }
                 }
             }
+        }
+        item {
+            SwitchRow("Timer card on lock screen", settings?.timerLockScreenCard == true,
+                { on -> vm.update { it.copy(timerLockScreenCard = on) } },
+                subtitle = "A countdown with Pause, +1 min and Cancel. Android also puts a small timer icon in the status bar while it runs")
         }
         if (!canPin) item {
             Text("Your launcher doesn't support adding from here: long-press the home screen, tap Widgets and find Nothing Island.",
