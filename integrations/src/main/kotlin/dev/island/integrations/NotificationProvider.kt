@@ -7,6 +7,7 @@ import android.app.Person
 import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.os.Bundle
 import android.os.SystemClock
@@ -181,7 +182,8 @@ class NotificationProvider @Inject constructor(
                 subtitle = if (settings.showNotificationContent) text else "New notification",
                 appName = apps.label(sbn.packageName),
                 packageName = sbn.packageName,
-                iconKey = largeIconKey(n, key) ?: apps.iconKey(sbn.packageName),
+                iconKey = apps.iconKey(sbn.packageName),
+                imageKey = avatarKey(n, key),
                 glyph = Glyph.MESSAGE,
                 actions = if (settings.notificationActions) actions.first else emptyList(),
                 timeoutMs = settings.notificationSeconds * 1000L,
@@ -231,11 +233,22 @@ class NotificationProvider @Inject constructor(
         return out.take(3) to map
     }
 
-    private fun largeIconKey(n: Notification, key: String): String? {
-        val icon = n.getLargeIcon() ?: return null
+    /** The sender's photo (large icon, or the last message's person icon) as a bitmap, for the round avatar. */
+    private fun avatarKey(n: Notification, key: String): String? {
+        val icon = n.getLargeIcon()
+            ?: BundleCompat.getParcelableArray(n.extras, Notification.EXTRA_MESSAGES, Bundle::class.java)
+                ?.let { Notification.MessagingStyle.Message.getMessagesFromBundleArray(it) }
+                ?.lastOrNull()?.senderPerson?.icon
+            ?: return null
         val d = runCatching { icon.loadDrawable(context) }.getOrNull() ?: return null
-        val k = "notif-large:$key"
-        images.putIcon(k, d)
+        val size = 128
+        val b = (d as? BitmapDrawable)?.bitmap ?: runCatching {
+            Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bmp ->
+                val cv = android.graphics.Canvas(bmp); d.setBounds(0, 0, size, size); d.draw(cv)
+            }
+        }.getOrNull() ?: return null
+        val k = "notif-avatar:$key"
+        images.putImage(k, b)
         return k
     }
 

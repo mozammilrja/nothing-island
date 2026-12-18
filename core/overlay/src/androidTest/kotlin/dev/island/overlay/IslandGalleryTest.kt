@@ -81,7 +81,7 @@ class IslandGalleryTest {
     }
     private val note get() = act(ActivityType.NOTIFICATION, "Alex Johnson",
         ActivityAction("n0", "Reply", needsInput = true), ActivityAction("n1", "Mark as read")) {
-        copy(subtitle = "Are we still on for dinner tonight? I booked the table for 8.", appName = "WhatsApp", iconKey = "wa", sensitive = true)
+        copy(subtitle = "Are we still on for dinner tonight? I booked the table for 8.", appName = "WhatsApp", iconKey = "wa", imageKey = "avatar", sensitive = true)
     }
     private val noteShort get() = act(ActivityType.NOTIFICATION, "Team standup") {
         copy(subtitle = "Moved to 10:30", appName = "Telegram", iconKey = "tg")

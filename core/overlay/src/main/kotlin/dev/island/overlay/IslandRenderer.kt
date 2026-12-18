@@ -288,8 +288,11 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         val actions = if (hasActions(a, s)) ROW_GAP + BUTTON_H else 0f
         return when (a.type) {
             ActivityType.NOTIFICATION -> {
-                val lines = subtitleLines(a, s, expandedWidth() - 2 * padX)
-                BODY_GAP + 18f + LINE * lines + DESCENT + actions + BOTTOM
+                // Mirrors drawNotification: from the camera row down to the lower of text and avatar (dp).
+                val lines = subtitleLines(a, s, notifTextWidth())
+                val nameLine = if (notifTitleFits(a, s)) 0f else LINE
+                val below = max(5.5f + nameLine + LINE * lines + DESCENT, NOTIF_AVATAR_DY + NOTIF_AVATAR / 2)
+                below - h0 / 2 / dp(1f) + (if (hasActions(a, s)) NOTIF_ROW_GAP + BUTTON_H else 0f) + NOTIF_BOTTOM
             }
             ActivityType.MEDIA -> BODY_GAP + 60f + (if (config.showProgress && (a.media?.durationMs ?: 0) > 0) 58f else 30f) + 38f
             ActivityType.INCOMING_CALL -> BODY_GAP + 56f + BOTTOM + 2f
@@ -656,20 +659,59 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private fun expandedTop(): Float = if (state.landscape) top else max(top, dp(EXPANDED_TOP_GAP))
 
     private fun drawNotification(c: Canvas, a: IslandActivity, s: IslandUiState, alpha: Int, active: Boolean) {
-        header(c, a, alpha, if (s.queued > 0) "+${s.queued} more" else "now")
-        val tx = cur.left + padX
-        val w = cur.width() - 2 * padX
-        val title = if (a.count > 1) "${safeTitle(a, s)}  (${a.count})" else safeTitle(a, s)
-        var y = bodyTop + dp(18f)
-        txt(c, title, tx, y, 17f, ink, alpha, medium, maxW = w)
+        // Chat-banner layout: avatar on the left, name beside the camera with the time on the right,
+        // the message under the name, replies below.
+        val hidePhoto = s.redact && a.sensitive
+        val photo = if (hidePhoto) null else a.imageKey?.let { images.image(it) }
+        val av = dp(NOTIF_AVATAR)
+        val ax = cur.left + padX
+        val acy = cy + dp(NOTIF_AVATAR_DY)
+        if (photo != null) {
+            drawArt(c, photo, a.iconKey, RectF(ax, acy - av / 2, ax + av, acy + av / 2), av / 2, alpha)
+            // App badge on the photo, ringed in the card colour.
+            val br = dp(9f); val bx = ax + av - dp(3f); val by = acy + av / 2 - dp(3f)
+            fill.color = pal.surface; fill.alpha = alpha
+            c.drawCircle(bx, by, br + dp(2f), fill)
+            drawIcon(c, a.iconKey, bx, by, br * 2, alpha)
+        } else {
+            drawIcon(c, a.iconKey, ax + av / 2, acy, av, alpha)
+        }
+        val tx = ax + av + dp(NOTIF_AVATAR_GAP)
+        val right = if (s.queued > 0) "+${s.queued} more" else "now"
+        txt(c, right, cur.right - padX, cy + dp(5.5f), 14f, gray, alpha, regular, right = true, maxW = cur.right - padX - headerRightStart)
+        val title = notifTitle(a, s)
+        val w = cur.right - padX - tx
+        var y = cy + dp(5.5f)
+        if (notifTitleFits(a, s)) {
+            txt(c, title, tx, y, 16f, ink, alpha, medium, maxW = headerLeftEnd - tx)
+        } else {
+            // Name too long for the space beside the camera: app name there, full name on its own line.
+            txt(c, a.appName, tx, y, 14f, gray, alpha, medium, maxW = headerLeftEnd - tx)
+            y += dp(LINE)
+            txt(c, title, tx, y, 16f, ink, alpha, medium, maxW = w)
+        }
         val lines = subtitleLines(a, s, w)
         if (lines > 0) {
             y += dp(LINE)
             multiline(c, safeSubtitle(a, s), tx, y, w, lines, 15f, body, alpha)
             y += dp(LINE) * (lines - 1)
         }
-        if (hasActions(a, s)) capsuleRow(c, a, y + dp(DESCENT + ROW_GAP), alpha, active)
+        val contentBottom = max(y + dp(DESCENT), acy + av / 2)
+        if (hasActions(a, s)) capsuleRow(c, a, contentBottom + dp(NOTIF_ROW_GAP), alpha, active)
     }
+
+    private fun notifTitle(a: IslandActivity, s: IslandUiState) = if (a.count > 1) "${safeTitle(a, s)}  (${a.count})" else safeTitle(a, s)
+
+    /** True when the sender's name fits on the camera row beside the avatar. */
+    private fun notifTitleFits(a: IslandActivity, s: IslandUiState): Boolean {
+        text.textSize = dp(16f); text.typeface = medium
+        // Measured against the final card (not the animating one) so the layout never flips mid-animation.
+        val tx = cx - expandedWidth() / 2 + padX + dp(NOTIF_AVATAR + NOTIF_AVATAR_GAP)
+        return text.measureText(notifTitle(a, s)) <= headerLeftEnd - tx
+    }
+
+    /** Width of the message column beside the avatar. */
+    private fun notifTextWidth(): Float = expandedWidth() - 2 * padX - dp(NOTIF_AVATAR + NOTIF_AVATAR_GAP)
 
     private fun drawIncoming(c: Canvas, a: IslandActivity, s: IslandUiState, alpha: Int, active: Boolean) {
         header(c, a.copy(iconKey = null), alpha, "Incoming call")
@@ -811,23 +853,42 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
 
     /** One row of equal-width capsule buttons spanning the island. */
     private fun capsuleRow(c: Canvas, a: IslandActivity, y: Float, alpha: Int, active: Boolean) {
-        val list = a.actions.take(3)
         val h = dp(BUTTON_H)
         val left = cur.left + padX
-        val gap = dp(10f)
-        val w = (cur.width() - 2 * padX - gap * (list.size - 1)) / list.size
-        list.forEachIndexed { i, act ->
-            val r = RectF(left + i * (w + gap), y, left + i * (w + gap) + w, y + h)
-            // Wide destructive buttons ("Exit navigation") are tinted red rather than solid, so they don't shout.
-            val (bg, fg) = if (act.style == ActionStyle.DESTRUCTIVE) ((RED and 0x00FFFFFF) or 0x40000000) to TINT_RED
-                else actionColors(a, act.style)
+        val avail = cur.width() - 2 * padX
+        val gap = dp(8f)
+        text.textSize = dp(15f); text.typeface = medium
+        fun natural(act: ActivityAction) =
+            if (act.glyph != null && act.label.isBlank()) h * 1.6f else max(dp(76f), text.measureText(act.label) + dp(36f))
+        // Keep buttons in order while they fit at their natural width; never squeeze a label into "Archive con…".
+        val list = ArrayList<ActivityAction>()
+        var used = 0f
+        for (act in a.actions.take(3)) {
+            val need = natural(act) + if (list.isEmpty()) 0f else gap
+            if (list.isNotEmpty() && used + need > avail) break
+            list += act; used += need
+        }
+        // Spare width is shared equally, so the row still spans the card.
+        val spare = ((avail - used) / list.size).coerceAtLeast(0f)
+        var x = left
+        list.forEach { act ->
+            val w = min(natural(act) + spare, avail)
+            val r = RectF(x, y, x + w, y + h)
+            x += w + gap
+            val (bg, fg) = when {
+                // Wide destructive buttons ("Exit navigation") are tinted red rather than solid, so they don't shout.
+                act.style == ActionStyle.DESTRUCTIVE -> ((RED and 0x00FFFFFF) or 0x40000000) to TINT_RED
+                // Reply is the main thing you do with a message: the one filled button.
+                act.needsInput && a.type == ActivityType.NOTIFICATION -> ink to pal.surface
+                else -> actionColors(a, act.style)
+            }
             fill.color = bg; fill.alpha = Color.alpha(bg) * alpha / 255
             c.drawRoundRect(r, h / 2, h / 2, fill)
             if (act.glyph != null && act.label.isBlank()) {
                 glyphs.draw(c, act.glyph!!, r.centerX(), r.centerY(), dp(18f), fg, alpha)
             } else {
                 text.textSize = dp(15f); text.typeface = medium
-                val label = TextUtils.ellipsize(act.label, text, r.width() - dp(20f), TextUtils.TruncateAt.END).toString()
+                val label = TextUtils.ellipsize(act.label, text, r.width() - dp(24f), TextUtils.TruncateAt.END).toString()
                 txt(c, label, r.centerX() - text.measureText(label) / 2, r.centerY() + dp(5.5f), 15f, fg, alpha, medium)
             }
             if (active) zones.add(Zone(r, "action:${act.id}", a))
@@ -1218,6 +1279,12 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         const val EXPANDED_RADIUS = 28f
         /** Gap above an expanded card and the smallest gap at its sides, in dp. */
         private const val EXPANDED_TOP_GAP = 10f
+        private const val NOTIF_AVATAR = 40f
+        private const val NOTIF_AVATAR_GAP = 12f
+        private const val NOTIF_ROW_GAP = 12f
+        private const val NOTIF_BOTTOM = 16f
+        /** Avatar centre below the camera row's centre, so it sits beside the name and the first message line. */
+        private const val NOTIF_AVATAR_DY = 12f
         private const val MIN_SIDE_GAP = 16f
         private const val NAV_ARROW = 48f
         /** Smallest gap between the screen's top edge and the island, in dp. */
@@ -1227,7 +1294,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         private const val LINE = 23f
         private const val DESCENT = 6f
         private const val ROW_GAP = 16f
-        private const val BUTTON_H = 44f
+        private const val BUTTON_H = 40f
         private const val STACK_ROW = 52f
         /** Glyphs for well-known action ids, so round buttons can show an icon. */
         private val ACTION_GLYPHS = mapOf(

@@ -62,7 +62,7 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
     private var lastPrimary: String? = null
     private var foregroundPkg: String? = null
     private val healthCheck = object : Runnable {
-        override fun run() { runtime.checkHealth(); main.postDelayed(this, 30_000) }
+        override fun run() { syncScreenOn(); runtime.checkHealth(); main.postDelayed(this, 30_000) }
     }
 
     private val receiver = object : BroadcastReceiver() {
@@ -85,12 +85,20 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         override fun onDisplayAdded(id: Int) {}
         override fun onDisplayRemoved(id: Int) {}
         override fun onDisplayChanged(id: Int) {
-            if (id != android.view.Display.DEFAULT_DISPLAY) return
-            val on = getSystemService(android.hardware.display.DisplayManager::class.java)
-                .getDisplay(id)?.state == android.view.Display.STATE_ON
-            val e = runtime.environment()
-            if (on && !e.screenOn) runtime.setEnvironment(e.copy(screenOn = true, locked = keyguard().isKeyguardLocked))
+            if (id == android.view.Display.DEFAULT_DISPLAY) syncScreenOn()
         }
+    }
+
+    /**
+     * Corrects a stale "screen off": if the display is actually on, say so. Called from the display listener, every
+     * window event and the health check, so a missed broadcast or a start-up race can't keep the island hidden.
+     */
+    private fun syncScreenOn() {
+        val e = runtime.environment()
+        if (e.screenOn) return
+        val on = getSystemService(android.hardware.display.DisplayManager::class.java)
+            .getDisplay(android.view.Display.DEFAULT_DISPLAY)?.state == android.view.Display.STATE_ON
+        if (on) runtime.setEnvironment(e.copy(screenOn = true, locked = keyguard().isKeyguardLocked))
     }
 
     override fun onServiceConnected() {
@@ -99,7 +107,9 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         runtime.start()
         runtime.setEnvironment(
             runtime.environment().copy(
-                screenOn = getSystemService(PowerManager::class.java).isInteractive,
+                screenOn = getSystemService(PowerManager::class.java).isInteractive ||
+                    getSystemService(android.hardware.display.DisplayManager::class.java)
+                        .getDisplay(android.view.Display.DEFAULT_DISPLAY)?.state == android.view.Display.STATE_ON,
                 locked = keyguard().isKeyguardLocked,
                 landscape = isLandscape(),
             )
@@ -283,6 +293,7 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        syncScreenOn()
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             event.packageName?.toString()?.let { if (it != packageName) foregroundPkg = it }
         }
