@@ -4,6 +4,7 @@
 |---|---|---|
 | Accessibility service (`BIND_ACCESSIBILITY_SERVICE`) | Required | Draw the island above the status bar; detect shade, fullscreen and security screens from the window list |
 | Notification listener | Required for content | Music sessions, calls, timers, navigation, Live Updates, previews |
+| `ACCESS_NETWORK_STATE` | Yes (install-time) | Wi-Fi / mobile / offline events; declared by the integrations module |
 | `QUERY_ALL_PACKAGES` | Yes | App names and icons for notifications and the app filter list |
 | `INTERNET` | Optional use | Only to load album art that media apps publish as http(s) URIs |
 | `VIBRATE` | Yes | Haptics |

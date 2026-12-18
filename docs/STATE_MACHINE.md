@@ -8,7 +8,7 @@
 | 2 | Screen off | HIDDEN | SCREEN_OFF |
 | 3 | Notification shade open | HIDDEN | SHADE_OPEN |
 | 4 | Locked and "show on lock screen" off | HIDDEN | NONE |
-| 5 | Security screen in front (PIN, biometric prompt, permission dialog, installer) | HIDDEN | SECURE_SCREEN |
+| 5 | Security screen in front (PIN, biometric prompt, permission dialog, installer) | SUSPENDED | SECURE_SCREEN |
 | 6 | Paused by the user | SUSPENDED | USER_PAUSED |
 | 7 | Incoming call | INTERACTIVE | — |
 | 8 | Transient activity showing | NOTIFICATION / CHARGING / INTERACTIVE (timer done) / COMPACT; shown over fullscreen and landscape when "alerts over fullscreen" is on | — |

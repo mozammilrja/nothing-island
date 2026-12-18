@@ -14,7 +14,19 @@
   screen width) and kept clear of the status bar clock and icons; taps no longer dropped when the finger moves
   slightly; resting pill reopens recent music and swipe-down opens the shade; troubleshooting redesigned.
 
+- Later the same day (no device connected; build-only):
+  - Expanded island layouts moved onto one shared grid (header row beside the camera, body, round or capsule
+    buttons); navigation text read from Maps-style custom notification layouts; `IslandGalleryTest`
+    (core/overlay androidTest) renders 16 layouts to PNG — written and compiled, not yet run on a device.
+  - Fixed Android 12/13 crashes found by lint: API-33 `Bundle`/`Intent` parcelable getters replaced with
+    `BundleCompat`/`IntentCompat`; `ActivityOptions` background-start mode now set only on API 34+ (island taps
+    that open an app would have thrown on Android 12–13). Lint is now error-free in every module.
+  - Stopwatch digits and dot ring draw from the clock in the draw phase only (no recomposition per tick).
+    CPU not yet re-measured on device.
+
 ## Next
-- Re-verify music, calls, quick reply, Bluetooth and calendar with real apps (see FEATURE_MATRIX "Needs device check").
-- Reduce stopwatch-screen CPU (render digits on a canvas instead of re-shaping the variable font).
+- Connect the phone and run `IslandGalleryTest`, then review the PNGs; re-measure stopwatch-screen CPU.
+- Re-verify music, calls, quick reply, Bluetooth, navigation and calendar with real apps (see FEATURE_MATRIX
+  "Needs device check").
+- Test on an Android 12 or 13 device or emulator (none available yet) to confirm the compatibility fixes.
 - Sign release with a real key.

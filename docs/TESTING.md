@@ -8,6 +8,7 @@
 | Settings → engine mapping | `app/src/test` | JVM | 5 | Pass |
 | Room DAOs | `core/data/src/androidTest` | Device | 3 | Pass |
 | Compose UI (switch, choice dialog, screen frame) | `app/src/androidTest` | Device | 3 | Pass |
+| Island gallery (renders 16 layouts to PNG) | `core/overlay/src/androidTest` | Device | 1 | Not run yet |
 | UI Automator (launch, deep links, troubleshooting, overlay position, hide under shade) | `uitest` | Device | 5 | Pass |
 
 Manual device checks are listed in [FEATURE_MATRIX.md](FEATURE_MATRIX.md).

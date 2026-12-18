@@ -15,9 +15,9 @@ window type that is drawn above the status bar and receives touches there. Conse
 ## Version-specific behaviour
 | API | Behaviour |
 |---|---|
-| 31+ | Core island, notifications, media, battery, Bluetooth (BLUETOOTH_CONNECT), TelephonyCallback |
+| 31+ | API-33 parcelable getters go through `BundleCompat` / `IntentCompat`. Core island, notifications, media, battery, Bluetooth (BLUETOOTH_CONNECT), TelephonyCallback |
 | 33+ | POST_NOTIFICATIONS needed for timer alarms |
-| 34+ | Exact alarms: `USE_EXACT_ALARM` declared for the timer use case |
+| 34+ | Exact alarms: `USE_EXACT_ALARM` declared for the timer use case; PendingIntent background start uses `MODE_BACKGROUND_ACTIVITY_START_ALLOWED` (31–33 send without that option) |
 | 35+ | Screen-recording callback (own app only) |
 | 36+ | Live Updates (promoted ongoing, MetricStyle) parsed; PendingIntent background start uses `MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS` |
 
