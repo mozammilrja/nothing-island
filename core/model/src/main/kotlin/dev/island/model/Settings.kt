@@ -72,7 +72,7 @@ data class IslandSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** ARGB accent used by [ThemeMode.CUSTOM] in the app and for island alerts. */
     val customAccent: Long = 0xFFD71921,
-    val islandAppearance: IslandAppearance = IslandAppearance.ALWAYS_BLACK,
+    val islandAppearance: IslandAppearance = IslandAppearance.FOLLOW_APP,
     // Appearance
     val idleVisible: Boolean = true,
     val sizeScale: Float = 1f,

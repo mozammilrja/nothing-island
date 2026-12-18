@@ -27,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
@@ -179,6 +180,14 @@ class IslandGalleryTest {
         out += Shot("notifications", "message_grouped", "Grouped (4 messages)", IslandUiState(mode = IslandMode.NOTIFICATION, primary = noteGrouped, expanded = true))
         out += Shot("notifications", "message_long", "Long sender, app and body text", IslandUiState(mode = IslandMode.NOTIFICATION, primary = noteLong, expanded = true))
         out += Shot("notifications", "message_redacted", "Lock screen: content redacted", IslandUiState(mode = IslandMode.NOTIFICATION, primary = note, expanded = true, redact = true, locked = true))
+        for ((pn, pal) in listOf("light" to IslandPalette.Light, "dark" to IslandPalette.Dark, "contrast" to IslandPalette.HighContrast)) {
+            val cfg = RenderConfig(expandedPalette = pal)
+            out += Shot("themes", "${pn}_message", "Message, $pn card", IslandUiState(mode = IslandMode.NOTIFICATION, primary = note, expanded = true), cfg)
+            out += Shot("themes", "${pn}_music", "Music, $pn card", IslandUiState(mode = IslandMode.EXPANDED, primary = media, expanded = true), cfg)
+            out += Shot("themes", "${pn}_call", "Incoming call, $pn card", IslandUiState(mode = IslandMode.INTERACTIVE, primary = incoming, expanded = true), cfg)
+            out += Shot("themes", "${pn}_timer", "Timer, $pn card", IslandUiState(mode = IslandMode.EXPANDED, primary = timer, expanded = true), cfg)
+            out += Shot("themes", "${pn}_nav", "Navigation, $pn card", IslandUiState(mode = IslandMode.EXPANDED, primary = navMaps, expanded = true), cfg)
+        }
         out += Shot("notifications", "message_no_actions", "Actions hidden in settings", IslandUiState(mode = IslandMode.NOTIFICATION, primary = note, expanded = true), RenderConfig(showActions = false))
         three("notifications", "short", noteShort, IslandMode.NOTIFICATION)
 
@@ -280,7 +289,8 @@ class IslandGalleryTest {
                 val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 40f }
                 if (!shot.state.landscape) { c.drawText("9:41", 60f, 78f, p); c.drawText("▂▄▆ 84%", 860f, 78f, p) }
                 v.draw(c)
-                val issues = check(bmp, v.shapeBounds(), geometry, shot.state)
+                val pal = if (shot.state.expanded || shot.state.showingStack) shot.config.expandedPalette else IslandPalette.Black
+                val issues = check(bmp, v.shapeBounds(), geometry, shot.state, pal)
                 val dir = File(root, shot.category).apply { mkdirs() }
                 File(dir, "${shot.name}.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 bmp.recycle()
@@ -293,7 +303,10 @@ class IslandGalleryTest {
     }
 
     /** Pixel checks on the island drawn over a flat background, before any reference text is added. */
-    private fun check(bmp: Bitmap, shapes: List<RectF>, g: CutoutGeometry, s: IslandUiState): List<String> {
+    private fun check(bmp: Bitmap, shapes: List<RectF>, g: CutoutGeometry, s: IslandUiState, pal: IslandPalette): List<String> {
+        // "Content" = clearly different from what's behind it: the card colour at the edges, the lens ring under the camera.
+        val edgeRef = pal.surface
+        val lensRef = if (pal.light) Color.BLACK else pal.surface
         val issues = ArrayList<String>()
         val main = shapes.firstOrNull() ?: return issues
         // 1. Visible content touching the inside edge of the main shape (= cut off by the rounded clip).
@@ -305,9 +318,11 @@ class IslandGalleryTest {
         val x0 = (main.left + corner).toInt(); val x1 = (main.right - corner).toInt()
         var edgeHits = 0
         for (x in x0 until x1 step 2) {
+            // The lens ring on light cards sits at the top edge by design (the camera is physically there).
+            if (pal.light && !s.landscape && abs(x - g.cx) <= g.r + dp(4f)) continue
             for (dy in 2..band) {
-                if (bright(bmp, x, (main.top + dy).toInt())) edgeHits++
-                if (bright(bmp, x, (main.bottom - 1 - dy).toInt())) edgeHits++
+                if (differs(bmp, x, (main.top + dy).toInt(), edgeRef)) edgeHits++
+                if (differs(bmp, x, (main.bottom - 1 - dy).toInt(), edgeRef)) edgeHits++
             }
         }
         if (edgeHits > 4) issues += "content touches top/bottom edge ($edgeHits px)"
@@ -316,7 +331,7 @@ class IslandGalleryTest {
             var hidden = 0
             val rr = g.r - 2
             for (y in (g.cy - rr).toInt()..(g.cy + rr).toInt()) for (x in (g.cx - rr).toInt()..(g.cx + rr).toInt()) {
-                if (hypot(x - g.cx, y - g.cy) <= rr && bright(bmp, x, y)) hidden++
+                if (hypot(x - g.cx, y - g.cy) <= rr && differs(bmp, x, y, lensRef)) hidden++
             }
             if (hidden > 6) issues += "content under the camera ($hidden px)"
         }
@@ -326,10 +341,10 @@ class IslandGalleryTest {
     private fun dp(v: Float) = v * ctx.resources.displayMetrics.density
 
     /** True for a pixel that is clearly not the black island surface. */
-    private fun bright(b: Bitmap, x: Int, y: Int): Boolean {
+    private fun differs(b: Bitmap, x: Int, y: Int, ref: Int): Boolean {
         if (x !in 0 until b.width || y !in 0 until b.height) return false
         val p = b.getPixel(x, y)
-        return Color.red(p) + Color.green(p) + Color.blue(p) > 3 * 70
+        return abs(Color.red(p) - Color.red(ref)) + abs(Color.green(p) - Color.green(ref)) + abs(Color.blue(p) - Color.blue(ref)) > 3 * 70
     }
 
     private companion object { const val BG = 0xFFE9E9EE.toInt() }

@@ -363,10 +363,11 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
             pal = if (state.expanded || state.showingStack) config.expandedPalette else IslandPalette.Black
             surfacePaint.color = pal.surface
             canvas.drawRoundRect(cur, rad, rad, surfacePaint)
-            // A light card keeps a black pill around the camera so the lens still disappears into the island.
+            // A light card gets a small black ring just around the lens (not a whole pill), so the camera looks
+            // intentional without covering the text beside or below it.
             if (pal.light) {
-                val ch = h0
-                canvas.drawRoundRect(cx - ch / 2 - dp(6f), top, cx + ch / 2 + dp(6f), top + ch, ch / 2, ch / 2, black)
+                val r = if (geometry.r > 0f) geometry.r + dp(2.5f) else h0 / 2 - dp(4f)
+                canvas.drawCircle(cx, cy, r, black)
             }
             if (config.outline) { outline.strokeWidth = d; canvas.drawRoundRect(cur, rad, rad, outline) }
             canvas.save()
