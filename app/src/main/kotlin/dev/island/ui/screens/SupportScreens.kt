@@ -42,13 +42,7 @@ import java.util.Date
 @Composable
 fun PerformanceScreen(vm: AppViewModel, back: () -> Unit) {
     val s = vm.settingsOrNull() ?: return
-    var tick by remember { mutableLongStateOf(0L) }
-    PollWhileResumed(2000) { tick++ }
-    val mem = remember(tick) { Debug.MemoryInfo().also { Debug.getMemoryInfo(it) } }
-    val (posted, dropped) = remember(tick) { vm.runtime.counters() }
-    val up = remember(tick) { vm.runtime.startedAt.takeIf { it > 0 }?.let { (SystemClock.elapsedRealtime() - it) / 60_000 } }
-    IslandScreen("Performance", back) {
-        section("Settings")
+    IslandScreen("Behaviour", back) {
         item { SwitchRow("Save power when battery saver is on", s.lowPowerAnimations, { v -> vm.update { it.copy(lowPowerAnimations = v) } }, "30 fps and no bounce") }
         item {
             IntSliderRow("Animation frame cap", s.maxAnimationFps, 0..120, { v -> vm.update { it.copy(maxAnimationFps = (v / 30) * 30) } },
@@ -57,34 +51,6 @@ fun PerformanceScreen(vm: AppViewModel, back: () -> Unit) {
         item { SwitchRow("Unlock animation", s.unlockAnimation, { v -> vm.update { it.copy(unlockAnimation = v) } }, "A padlock opens on the island when you unlock the phone") }
         item { SwitchRow("Hide when the shade is open", s.hideInShade, { v -> vm.update { it.copy(hideInShade = v) } }, "Off: the island stays on top of the notification shade, like on iPhone") }
         item { SwitchRow("Alerts over fullscreen apps", s.alertsOverFullscreen, { v -> vm.update { it.copy(alertsOverFullscreen = v) } }, "Calls and alerts still appear over videos and games") }
-        section("Measured now", "Read from this process; updates every 2 seconds.")
-        item { InfoRow("Memory (PSS)", "${mem.totalPss / 1024} MB") }
-        item { InfoRow("Island running for", up?.let { "$it min" } ?: "not running") }
-        item { InfoRow("Events shown / dropped", "$posted / $dropped") }
-        item { InfoRow("State updates", vm.runtime.stateUpdates.toString()) }
-        item { InfoText("The island only redraws while something animates (music waveform, timers, transitions). Static states cost no CPU.") }
-    }
-}
-
-@Composable
-fun DiagnosticsScreen(vm: AppViewModel, back: () -> Unit) {
-    val events by vm.diagnostics.collectAsStateWithLifecycle()
-    val env = vm.runtime.environment()
-    val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM) }
-    IslandScreen("Diagnostics", back) {
-        section("Environment")
-        item { InfoRow("Screen on / locked", "${env.screenOn} / ${env.locked}") }
-        item { InfoRow("Status bar / shade", "${env.statusBarVisible} / ${env.shadeOpen}") }
-        item { InfoRow("Landscape / secure screen", "${env.landscape} / ${env.secureScreen}") }
-        item { InfoRow("Error", env.error ?: "none") }
-        section("Events", "Content-free log kept on this phone (max 500, pruned after 7 days).")
-        if (events.isEmpty()) item { RowCard { Text("No events.") } }
-        items(events, key = { it.id }) { e ->
-            RowCard {
-                Text("${fmt.format(Date(e.time))}  ${e.kind}${if (e.detail.isNotBlank()) " · " + e.detail else ""}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        item { Gap(8.dp); PillButton("Clear", onClick = { vm.clearDiagnostics() }) }
     }
 }
 
@@ -99,7 +65,6 @@ fun AboutScreen(back: () -> Unit, go: (String) -> Unit) {
         section("How it works")
         item { InfoText("Uses only public Android APIs: an accessibility overlay to draw, notifications and media sessions for content, and system broadcasts for battery, Bluetooth and ringer. No root, no hidden APIs, no accounts or analytics. The only network use is downloading album art from the address the music app provides, and only while album art is on.") }
         item { NavRow("Open-source licenses") { go(Routes.LICENSES) } }
-        item { NavRow("Reset") { go(Routes.RESET) } }
     }
 }
 
@@ -127,7 +92,7 @@ fun ResetScreen(vm: AppViewModel, back: () -> Unit) {
         section("Reset")
         item { NavRow("Reset all settings", "Appearance, gestures, filters, priority…") { confirm = "settings" } }
         item { NavRow("Clear app rules", "Allow and block lists") { confirm = "rules" } }
-        item { NavRow("Clear diagnostics") { confirm = "diag" } }
+        item { NavRow("Clear event log") { confirm = "diag" } }
     }
     confirm?.let { what ->
         AlertDialog(

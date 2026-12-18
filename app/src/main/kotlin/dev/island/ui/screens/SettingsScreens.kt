@@ -315,7 +315,6 @@ fun AccessibilityScreen(vm: AppViewModel, back: () -> Unit) {
     val s = vm.settingsOrNull() ?: return
     IslandScreen("Accessibility", back) {
         item { SwitchRow("Reduce motion", s.reducedMotion, { v -> vm.update { it.copy(reducedMotion = v) } }) }
-        item { SwitchRow("Larger text in the app", s.largeText, { v -> vm.update { it.copy(largeText = v) } }) }
         item { SwitchRow("High contrast island", s.highContrast, { v -> vm.update { it.copy(highContrast = v) } }, "Adds an outline so the island stands out") }
         item { SwitchRow("Haptics", s.haptics, { v -> vm.update { it.copy(haptics = v) } }) }
         section("Screen readers")

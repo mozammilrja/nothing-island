@@ -81,7 +81,6 @@ object Routes {
     const val PERFORMANCE = "performance"
     const val ACCESSIBILITY = "accessibility"
     const val TROUBLESHOOTING = "troubleshooting"
-    const val DIAGNOSTICS = "diagnostics"
     const val ABOUT = "about"
     const val LICENSES = "licenses"
     const val RESET = "reset"
@@ -167,7 +166,6 @@ fun IslandNavHost(vm: AppViewModel, onboarded: Boolean, deepLink: String?, onDee
         page(Routes.PERFORMANCE) { PerformanceScreen(vm, back) }
         page(Routes.ACCESSIBILITY) { AccessibilityScreen(vm, back) }
         page(Routes.TROUBLESHOOTING) { TroubleshootingScreen(vm, back, go) }
-        page(Routes.DIAGNOSTICS) { DiagnosticsScreen(vm, back) }
         page(Routes.ABOUT) { AboutScreen(back, go) }
         page(Routes.LICENSES) { LicensesScreen(back) }
         page(Routes.RESET) { ResetScreen(vm, back) }

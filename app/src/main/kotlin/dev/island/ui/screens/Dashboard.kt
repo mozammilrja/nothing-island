@@ -124,11 +124,10 @@ fun SettingsHubScreen(go: (String) -> Unit) {
         item { NavRow("Lock screen", null, Icons.Default.Lock) { go(Routes.LOCK_SCREEN) } }
         item { NavRow("Do Not Disturb", null, Icons.Default.DoNotDisturbOn) { go(Routes.DND) } }
         item { NavRow("Accessibility", null, Icons.Default.Accessibility) { go(Routes.ACCESSIBILITY) } }
-        item { NavRow("Performance", null, Icons.Default.Speed) { go(Routes.PERFORMANCE) } }
+        item { NavRow("Behaviour", null, Icons.Default.Tune) { go(Routes.PERFORMANCE) } }
         section("Help")
         item { NavRow("Setup & permissions", null, Icons.Default.Checklist) { go(Routes.PERMISSIONS) } }
         item { NavRow("Troubleshooting", null, Icons.Default.Build) { go(Routes.TROUBLESHOOTING) } }
-        item { NavRow("Diagnostics", null, Icons.Default.QueryStats) { go(Routes.DIAGNOSTICS) } }
         section("App")
         item { NavRow("About", null, Icons.Default.Info) { go(Routes.ABOUT) } }
         item { NavRow("Backup & restore", "Export or import settings", Icons.Default.SaveAlt) { go(Routes.BACKUP) } }

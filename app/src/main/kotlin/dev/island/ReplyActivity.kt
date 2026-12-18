@@ -43,7 +43,7 @@ class ReplyActivity : ComponentActivity() {
         val label = intent.getStringExtra(EXTRA_LABEL) ?: "Reply"
         setContent {
             val s by runtime.settings.collectAsStateWithLifecycle()
-            IslandTheme(s.themeMode, s.customAccent, largeText = s.largeText) {
+            IslandTheme(s.themeMode, s.customAccent) {
                 var text by remember { mutableStateOf("") }
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { focus.requestFocus() }

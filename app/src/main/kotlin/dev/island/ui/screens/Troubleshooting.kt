@@ -100,7 +100,6 @@ fun TroubleshootingScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Un
                     vm.refreshStatus()
                 }
                 ActionTile(Icons.Default.CenterFocusStrong, "Calibrate", Modifier.weight(1f)) { go(Routes.CALIBRATION) }
-                ActionTile(Icons.Default.QueryStats, "Diagnostics", Modifier.weight(1f)) { go(Routes.DIAGNOSTICS) }
             }
         }
 

@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !isDark
                 }
             }
-            IslandTheme(s.themeMode, s.customAccent, largeText = s.largeText) {
+            IslandTheme(s.themeMode, s.customAccent) {
                 val bg = MaterialTheme.colorScheme.background
                 SideEffect { window.setBackgroundDrawable(ColorDrawable(bg.toArgb())) }
                 val isUnlocked by unlocked
