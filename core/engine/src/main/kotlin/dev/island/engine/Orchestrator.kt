@@ -65,7 +65,6 @@ sealed interface UserIntent {
  */
 class Orchestrator(
     private val scope: CoroutineScope,
-    private val clock: () -> Long,
     private val maxQueue: Int = 24,
 ) {
     private val persistent = LinkedHashMap<String, List<IslandActivity>>()

@@ -21,7 +21,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class OrchestratorTest {
 
-    private fun TestScope.engine() = Orchestrator(backgroundScope, { testScheduler.currentTime }, maxQueue = 4)
+    private fun TestScope.engine() = Orchestrator(backgroundScope, maxQueue = 4)
 
     private fun live(id: String, type: ActivityType, p: PriorityClass, actions: List<ActivityAction> = emptyList()) =
         IslandActivity(id = id, type = type, priority = p, persistent = true, title = id, actions = actions)

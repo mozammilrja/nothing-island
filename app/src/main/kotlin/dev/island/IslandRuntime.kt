@@ -119,7 +119,7 @@ class IslandRuntime @Inject constructor(
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = s
         startedAtElapsed = SystemClock.elapsedRealtime()
-        val o = Orchestrator(s, SystemClock::elapsedRealtime)
+        val o = Orchestrator(s)
         orchestrator = o
         s.launch {
             o.state.collect {
