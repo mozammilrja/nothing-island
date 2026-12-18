@@ -2,5 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <receiver android:name="dev.island.widgets.WidgetPreviewExport" android:exported="true" />
+        <receiver android:name="dev.island.widgets.DebugEarbuds" android:exported="true" />
     </application>
 </manifest>

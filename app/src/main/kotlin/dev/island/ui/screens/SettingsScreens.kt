@@ -194,7 +194,8 @@ fun BluetoothScreen(vm: AppViewModel, back: () -> Unit) {
         item { StatusRow("Bluetooth permission", st.bluetooth, "Needed to see device names", "Allow") { request.launch(Manifest.permission.BLUETOOTH_CONNECT) } }
         item { SwitchRow("Earbuds & speakers", s.bluetoothEnabled, { v -> vm.update { it.copy(bluetoothEnabled = v) } }) }
         item { SwitchRow("Battery level", s.bluetoothBattery, { v -> vm.update { it.copy(bluetoothBattery = v) } }, "When the device reports it to Android") }
-        item { SwitchRow("Popup when connected", s.bluetoothPopup, { v -> vm.update { it.copy(bluetoothPopup = v) } }, "A big card with your earbuds, name and battery, like on iPhone") }
+        item { SwitchRow("Popup when connected", s.bluetoothPopup, { v -> vm.update { it.copy(bluetoothPopup = v) } }, "A big card with your earbuds, name and battery") }
+        item { SwitchRow("Card from the bottom", s.bluetoothCard, { v -> vm.update { it.copy(bluetoothCard = v) } }, "Off: the island opens into the card instead", enabled = s.bluetoothPopup) }
         item { SwitchRow("Disconnect", s.bluetoothDisconnect, { v -> vm.update { it.copy(bluetoothDisconnect = v) } }) }
     }
 }

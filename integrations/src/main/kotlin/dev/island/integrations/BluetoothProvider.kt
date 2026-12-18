@@ -138,7 +138,12 @@ class BluetoothProvider @Inject constructor(
 
     private var connectedAt = 0L
 
+    /** Set by the overlay host: shows the bottom card. Returns false when it can't (then the island card is used). */
+    var cardHost: ((name: String, battery: Int?) -> Boolean)? = null
+
     private fun show(name: String, status: String, battery: Int?, accent: Long = IslandActivity.WHITE, popup: Boolean = false) {
+        val b = battery?.takeIf { settings.bluetoothBattery }
+        if (popup && settings.bluetoothPopup && settings.bluetoothCard && cardHost?.invoke(name, b) == true) return
         sink?.post(
             IslandActivity(
                 id = "$id:conn", type = ActivityType.BLUETOOTH, priority = PriorityClass.BACKGROUND, persistent = false,

@@ -108,6 +108,13 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
     override fun onServiceConnected() {
         instance = this
         wm = getSystemService(WindowManager::class.java)
+        val card = AccessoryCard(this, wm).also { accessoryCard = it }
+        runtime.bluetooth.cardHost = { name, battery ->
+            card.show(name, battery) {
+                runCatching { startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+            true
+        }
         runtime.start()
         runtime.setEnvironment(
             runtime.environment().copy(
@@ -391,12 +398,15 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
 
     /** Held as Any so the API 33 listener type is only touched on Android 13+. */
     private var durationScaleListener: Any? = null
+    private var accessoryCard: AccessoryCard? = null
 
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 33) (durationScaleListener as? ValueAnimator.DurationScaleChangeListener)?.let {
             ValueAnimator.unregisterDurationScaleChangeListener(it)
         }
         instance = null
+        runtime.bluetooth.cardHost = null
+        accessoryCard?.destroy(); accessoryCard = null
         runCatching { getSystemService(android.hardware.display.DisplayManager::class.java).unregisterDisplayListener(displayListener) }
         scope?.cancel()
         main.removeCallbacksAndMessages(null)
