@@ -152,17 +152,19 @@ class NotificationProvider @Inject constructor(
         }
         live.remove(key)
         if (initial) return
-        if (!settings.notificationsEnabled) return
-        if (sbn.isOngoing || n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        if (!settings.notificationsEnabled) return skip(sbn, "notifications off")
+        if (sbn.isOngoing) return skip(sbn, "ongoing")
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return skip(sbn, "group summary")
         if (!passesFilters(sbn, ranking)) return
 
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
-        if (title.isBlank() && text.isBlank()) return
+        if (title.isBlank() && text.isBlank()) return skip(sbn, "no title or text")
         // Duplicate prevention: identical content re-posted (silent updates) is ignored.
         val sig = (title + "\u0000" + text).hashCode()
-        if (recent[key] == sig) return
+        if (recent[key] == sig) return skip(sbn, "same content as before")
         recent[key] = sig
+        android.util.Log.i("IslandNotif", "show ${sbn.packageName}")
 
         val msgs = BundleCompat.getParcelableArray(ex, Notification.EXTRA_MESSAGES, Bundle::class.java)
         val count = if (settings.groupNotifications) (msgs?.size ?: 1).coerceAtLeast(1) else 1
@@ -190,6 +192,9 @@ class NotificationProvider @Inject constructor(
         )
     }
 
+    /** Content-free log line (package + reason only) so a missing notification can be explained. */
+    private fun skip(sbn: StatusBarNotification, reason: String) { android.util.Log.i("IslandNotif", "skip ${sbn.packageName}: $reason") }
+
     private fun appAllowed(pkg: String): Boolean {
         val rule = rules[pkg]
         return when (settings.appFilterMode) {
@@ -201,11 +206,11 @@ class NotificationProvider @Inject constructor(
     }
 
     private fun passesFilters(sbn: StatusBarNotification, ranking: Ranking?): Boolean {
-        if (!appAllowed(sbn.packageName)) return false
+        if (!appAllowed(sbn.packageName)) return false.also { skip(sbn, "app turned off") }
         if (ranking != null) {
-            if (ranking.isSuspended) return false
-            if (settings.skipSilentNotifications && ranking.importance < NotificationManager.IMPORTANCE_DEFAULT) return false
-            if (settings.respectDnd && interruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL && !ranking.matchesInterruptionFilter()) return false
+            if (ranking.isSuspended) return false.also { skip(sbn, "app suspended") }
+            if (settings.skipSilentNotifications && ranking.importance < NotificationManager.IMPORTANCE_DEFAULT) return false.also { skip(sbn, "silent (importance ${ranking.importance})") }
+            if (settings.respectDnd && interruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL && !ranking.matchesInterruptionFilter()) return false.also { skip(sbn, "Do Not Disturb") }
         }
         return true
     }

@@ -2,7 +2,6 @@ package dev.island.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import dev.island.designsystem.SearchField
-import dev.island.designsystem.SegmentedControl
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
@@ -59,56 +58,40 @@ fun AppsScreen(vm: AppViewModel, back: () -> Unit) {
     val rules by vm.rules.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { vm.loadApps() }
-    val mode = s.appFilterMode
-    val allow = mode == AppFilterMode.ALLOWLIST
-    val byPkg = rules.associateBy { it.packageName }
-    fun picked(pkg: String) = if (allow) byPkg[pkg]?.allowed == true else byPkg[pkg]?.blocked == true
+    // One simple model: every app shows unless switched off. Older allow-list setups are converted once.
+    LaunchedEffect(s.appFilterMode) {
+        if (s.appFilterMode != AppFilterMode.BLOCKLIST) vm.update { it.copy(appFilterMode = AppFilterMode.BLOCKLIST) }
+    }
+    val blocked = rules.filter { it.blocked }.map { it.packageName }.toSet()
     IslandScreen("Apps", back) {
-        item(key = "mode") {
-            Column(Modifier.padding(top = 8.dp)) {
-                SegmentedControl(
-                    listOf("All apps", "Allow list", "Block list"),
-                    selected = when (mode) { AppFilterMode.ALL -> 0; AppFilterMode.ALLOWLIST -> 1; AppFilterMode.BLOCKLIST -> 2 },
-                    onSelect = { i -> vm.update { it.copy(appFilterMode = listOf(AppFilterMode.ALL, AppFilterMode.ALLOWLIST, AppFilterMode.BLOCKLIST)[i]) } },
-                )
-                Text(
-                    when (mode) {
-                        AppFilterMode.ALL -> "Every app can appear in the island. Choose Allow list or Block list to pick apps."
-                        AppFilterMode.ALLOWLIST -> "Only the apps you switch on appear in the island. Until you switch one on, every app is allowed."
-                        AppFilterMode.BLOCKLIST -> "Apps you switch on never appear in the island."
-                    },
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 8.dp),
-                )
-            }
+        item(key = "intro") {
+            Text("Every app's notifications appear in the island. Switch an app off to keep it out.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp))
         }
-        if (mode == AppFilterMode.ALL) return@IslandScreen
         item(key = "search") { SearchField(query, { query = it }, "Search apps") }
         val list = apps
         if (list == null) { item(key = "loading") { RowCard { Text("Loading apps…") } }; return@IslandScreen }
         val shown = list.filter { query.isBlank() || it.label.contains(query, true) }
-        val (on, off) = shown.partition { picked(it.packageName) }
-        val verb = if (allow) "Allowed" else "Blocked"
-        section("$verb · ${on.size}")
-        if (on.isEmpty()) item(key = "none") {
-            RowCard { Text(if (allow) "No apps picked yet, so every app is allowed." else "No apps blocked.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        val (off, on) = shown.partition { it.packageName in blocked }
+        if (off.isNotEmpty()) {
+            section("Turned off · ${off.size}")
+            items(off, key = { "off-" + it.packageName }) { app -> AppRuleRow(vm, app, shows = false) }
         }
-        items(on, key = { "on-" + it.packageName }) { app -> AppRuleRow(vm, app, true, allow) }
-        section("All apps")
-        items(off, key = { "off-" + it.packageName }) { app -> AppRuleRow(vm, app, false, allow) }
+        section("Showing · ${on.size}")
+        items(on, key = { "on-" + it.packageName }) { app -> AppRuleRow(vm, app, shows = true) }
     }
 }
 
 @Composable
-private fun AppRuleRow(vm: AppViewModel, app: dev.island.InstalledApp, checked: Boolean, allow: Boolean) {
-    val toggle = { if (allow) vm.setRule(app.packageName, allowed = !checked) else vm.setRule(app.packageName, blocked = !checked) }
+private fun AppRuleRow(vm: AppViewModel, app: dev.island.InstalledApp, shows: Boolean) {
+    val toggle = { vm.setRule(app.packageName, blocked = shows) }
     RowCard(onClick = { toggle() }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             AppIcon(app.packageName, Modifier.size(36.dp))
             Text(app.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Switch(checked, onCheckedChange = { toggle() })
+            Switch(shows, onCheckedChange = { toggle() })
         }
     }
 }
