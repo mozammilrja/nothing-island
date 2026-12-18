@@ -12,10 +12,14 @@ data class CutoutGeometry(val cx: Float, val cy: Float, val r: Float, val screen
          * A centre camera: around it. A camera near a corner (or none): a plain pill at the top centre, at the
          * camera's height; wrapping a corner camera would push the island off the screen.
          */
+        private const val MAX_RADIUS_DP = 20f
+
         fun forCutout(cutoutCx: Float?, cutoutCy: Float, cutoutR: Float, screenW: Int, screenH: Int, density: Float): CutoutGeometry {
             val centred = cutoutCx != null && kotlin.math.abs(cutoutCx - screenW / 2f) <= screenW * 0.15f
+            // A wide notch reads as a huge "hole": cap the size so the pill stays a pill.
+            val r = cutoutR.coerceAtMost(MAX_RADIUS_DP * density)
             return when {
-                centred -> CutoutGeometry(cutoutCx!!, cutoutCy, cutoutR, screenW, screenH, true)
+                centred -> CutoutGeometry(cutoutCx!!, cutoutCy, r, screenW, screenH, true)
                 cutoutCx != null -> CutoutGeometry(screenW / 2f, cutoutCy, 10 * density, screenW, screenH, false)
                 else -> CutoutGeometry(screenW / 2f, 14 * density, 10 * density, screenW, screenH, false)
             }

@@ -321,6 +321,7 @@ class IslandGalleryTest {
         Profile("small_720p", 720, 1600, 320, 360f, 40f, 18f, 70f),
         Profile("large_1440p", 1440, 3200, 560, 720f, 84f, 38f, 160f),
         Profile("wide_notch", 1080, 2280, 440, 540f, 40f, 40f, 90f),
+        Profile("huge_notch_reported", 1084, 2412, 375, 542f, 43f, 189f, 132f),
         Profile("corner_hole_left", 1080, 2400, 420, 92f, 66f, 30f, 120f),
         Profile("no_cutout", 1080, 2400, 420, 540f, 0f, 0f, 0f, detected = false),
     )

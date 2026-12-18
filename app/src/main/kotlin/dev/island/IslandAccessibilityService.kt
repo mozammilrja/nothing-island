@@ -85,7 +85,11 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         override fun onDisplayAdded(id: Int) {}
         override fun onDisplayRemoved(id: Int) {}
         override fun onDisplayChanged(id: Int) {
-            if (id == android.view.Display.DEFAULT_DISPLAY) syncScreenOn()
+            if (id != android.view.Display.DEFAULT_DISPLAY) return
+            syncScreenOn()
+            // A cutout or display-size change doesn't always arrive as a configuration change.
+            main.removeCallbacks(refreshGeometry)
+            main.postDelayed(refreshGeometry, 300)
         }
     }
 
@@ -180,8 +184,14 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         val top = cutout?.boundingRectTop
         val d = resources.displayMetrics.density
         val g = if (p != null && !p.isEmpty) {
-            val rf = RectF(); p.computeBounds(rf, true)
-            CutoutGeometry.forCutout(rf.centerX(), rf.centerY(), maxOf(rf.width(), rf.height()) / 2, w, h, d)
+            // The path holds every cutout (some phones have one at the top and one at the bottom): keep only the
+            // top one, or its bounds would span the whole screen. Clip to the top half of the screen, not to
+            // boundingRectTop: some phones (this Nothing included) report only half the hole there.
+            val topOnly = android.graphics.Path(p).apply {
+                op(android.graphics.Path().apply { addRect(0f, 0f, w.toFloat(), h / 2f, android.graphics.Path.Direction.CW) }, android.graphics.Path.Op.INTERSECT)
+            }
+            val rf = RectF(); (if (topOnly.isEmpty) p else topOnly).computeBounds(rf, true)
+            CutoutGeometry.forCutout(rf.centerX(), rf.centerY(), minOf(rf.width(), rf.height()) / 2, w, h, d)
         } else if (top != null && !top.isEmpty) {
             CutoutGeometry.forCutout(top.exactCenterX(), top.exactCenterY(), minOf(top.width(), top.height()) / 2f, w, h, d)
         } else CutoutGeometry.forCutout(null, 0f, 0f, w, h, d)
@@ -201,6 +211,7 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
     private fun applySettings(s: IslandSettings) {
         val v = view ?: return
         v.geometry = geometry(s)
+        Log.i(TAG, "geometry ${v.geometry}")
         v.screenCornerRadius = screenCornerRadius()
         v.config = runtime.renderConfig(s)
         v.doubleTapEnabled = s.gesture(Gesture.DOUBLE_TAP) != dev.island.model.GestureAction.NONE
@@ -294,6 +305,16 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         val e = runtime.environment()
         if (l != e.landscape) runtime.setEnvironment(e.copy(landscape = l))
         applySettings(runtime.settings.value)
+        // Window metrics (and the cutout) can lag the configuration change by a frame or two: read them again.
+        main.removeCallbacks(refreshGeometry)
+        main.postDelayed(refreshGeometry, 500)
+    }
+
+    /** Re-reads the camera cutout and screen size; only redraws when they actually changed. */
+    private val refreshGeometry = Runnable {
+        val v = view ?: return@Runnable
+        val g = geometry(runtime.settings.value)
+        if (g != v.geometry) applySettings(runtime.settings.value)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
