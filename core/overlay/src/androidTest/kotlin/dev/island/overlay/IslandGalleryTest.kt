@@ -125,8 +125,12 @@ class IslandGalleryTest {
     private val bt get() = act(ActivityType.BLUETOOTH, "Nothing Ear (2)") { copy(subtitle = "Connected", glyph = Glyph.HEADPHONES, trailing = "80%", appName = "Bluetooth") }
     private val btOff get() = act(ActivityType.BLUETOOTH, "Nothing Ear (2)") { copy(subtitle = "Disconnected", glyph = Glyph.BLUETOOTH, trailing = "Off", appName = "Bluetooth", accent = IslandActivity.GRAY) }
     private val audioOut get() = act(ActivityType.SYSTEM, "USB-C headphones") { copy(trailing = "Audio", glyph = Glyph.SPEAKER) }
-    private val nav get() = act(ActivityType.NAVIGATION, "200 m", ActivityAction("n0", "Exit navigation")) {
-        copy(subtitle = "Turn right onto MG Road", appName = "Maps", iconKey = "maps", trailing = "12 min", glyph = Glyph.NAV_ARROW)
+    private val nav get() = act(ActivityType.NAVIGATION, "200 m", ActivityAction("n0", "Exit navigation", ActionStyle.DESTRUCTIVE)) {
+        copy(subtitle = "Turn right onto MG Road", appName = "Maps", iconKey = "maps", trailing = "9:12 pm", glyph = Glyph.NAV_ARROW)
+    }
+    /** As Google Maps sends it: the arrival line repeats the trailing time, so only the turn is shown on the left. */
+    private val navMaps get() = act(ActivityType.NAVIGATION, "Head west", ActivityAction("n0", "Exit navigation", ActionStyle.DESTRUCTIVE)) {
+        copy(subtitle = "Arrive 9:12 pm", appName = "Maps", iconKey = "maps", trailing = "9:12 pm", glyph = Glyph.NAV_ARROW)
     }
     private val screenRec get() = act(ActivityType.RECORDING, "Screen recording") { copy(glyph = Glyph.SCREEN_RECORD, accent = IslandActivity.RED, chrono = Chrono(zeroAtElapsed = now - 42_000)) }
     private val mic get() = act(ActivityType.RECORDING, "Microphone in use") { copy(subtitle = "An app is recording audio", glyph = Glyph.MIC, accent = IslandActivity.ORANGE, chrono = Chrono(zeroAtElapsed = now - 9_000)) }
@@ -196,6 +200,7 @@ class IslandGalleryTest {
         three("bluetooth", "audio_output", audioOut)
 
         three("navigation", "turn", nav)
+        three("navigation", "maps_style", navMaps)
 
         three("recording", "screen", screenRec)
         three("recording", "microphone", mic)
@@ -292,7 +297,7 @@ class IslandGalleryTest {
         // Only the straight top and bottom edges, between the rounded ends.
         // Same radius the renderer uses: capsule ends, or Apple's 44 pt corners on expanded cards (plus a margin).
         val pt = minOf(g.screenW, g.screenH) / 393f
-        val corner = minOf(main.height() / 2f, 44f * pt) + 4f
+        val corner = minOf(main.height() / 2f, IslandRenderer.EXPANDED_RADIUS * ctx.resources.displayMetrics.density) + 4f
         val x0 = (main.left + corner).toInt(); val x1 = (main.right - corner).toInt()
         var edgeHits = 0
         for (x in x0 until x1 step 2) {

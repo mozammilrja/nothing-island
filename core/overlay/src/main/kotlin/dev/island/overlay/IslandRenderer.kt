@@ -286,7 +286,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
             ActivityType.INCOMING_CALL -> BODY_GAP + 56f + 18f
             ActivityType.ONGOING_CALL -> BODY_GAP + 54f + 18f
             in CLOCK_TYPES -> BODY_GAP + 53f + (if (a.chrono?.totalMs != null && a.type != ActivityType.TIMER_DONE) 17f else 0f) + 18f
-            ActivityType.NAVIGATION -> BODY_GAP + 52f + actions + 18f
+            ActivityType.NAVIGATION -> BODY_GAP + 2f + NAV_ARROW + (if (hasActions(a, s)) actions + 2f else 0f) + 18f
             else -> BODY_GAP + 18f + (if (safeSubtitle(a, s).isNotBlank()) LINE else 0f) + DESCENT +
                 (if (a.progress != null) 13f else 0f) + actions + BOTTOM
         }
@@ -315,8 +315,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         return main to RectF(main.right + gap, top, main.right + gap + h0, top + h0)
     }
 
-    /** Expanded corners follow Apple's ~44 pt radius; compact shapes are full capsules. */
-    private fun radiusFor(s: IslandUiState, r: RectF) = if (r.height() > h0 + 1) min(44f * pt, r.height() / 2) else r.height() / 2
+    /** Expanded cards share one corner radius ([EXPANDED_RADIUS]); compact shapes are full capsules. */
+    private fun radiusFor(s: IslandUiState, r: RectF) = if (r.height() > h0 + 1) min(dp(EXPANDED_RADIUS), r.height() / 2) else r.height() / 2
 
     private fun touchable(s: IslandUiState) = when (s.mode) {
         IslandMode.HIDDEN, IslandMode.SUSPENDED -> false
@@ -698,22 +698,40 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         if (prog != null && a.type != ActivityType.TIMER_DONE) bar(c, cur.left + padX, cur.right - padX, midY + b / 2 + dp(14f), prog, accentOf(a), alpha)
     }
 
+    /**
+     * Turn-by-turn: a large arrow (the app's own arrow image when it sends one), the instruction, the street, and the
+     * arrival time on the right. Nothing is repeated between the header and the body.
+     */
     private fun drawNavigation(c: Canvas, a: IslandActivity, s: IslandUiState, alpha: Int, active: Boolean) {
-        header(c, a, alpha, a.trailing)
-        val sz = dp(52f)
+        header(c, a, alpha)
+        val sz = dp(NAV_ARROW)
         val ax = cur.left + padX
-        val ay = bodyTop
+        val ay = bodyTop + dp(2f)
         val img = a.imageKey?.let { images.image(it) }
-        fill.color = button; fill.alpha = alpha
         val box = RectF(ax, ay, ax + sz, ay + sz)
-        c.drawRoundRect(box, dp(14f), dp(14f), fill)
-        if (img != null) drawArt(c, img, null, RectF(box).apply { inset(dp(7f), dp(7f)) }, 0f, alpha, fit = true)
-        else glyphs.draw(c, Glyph.NAV_ARROW, box.centerX(), box.centerY(), sz * 0.6f, ink, alpha)
-        val tx = box.right + dp(14f)
-        val w = cur.right - padX - tx
-        txt(c, a.title, tx, ay + dp(25f), 24f, ink, alpha, medium, maxW = w)
-        txt(c, a.subtitle, tx, ay + dp(47f), 15f, body, alpha, regular, maxW = w)
-        if (hasActions(a, s)) capsuleRow(c, a, box.bottom + dp(ROW_GAP), alpha, active)
+        if (img != null) drawArt(c, img, null, box, 0f, alpha, fit = true)
+        else glyphs.draw(c, Glyph.NAV_ARROW, box.centerX(), box.centerY(), sz * 0.8f, ink, alpha)
+        // Arrival time, right-aligned, with a small caption under it.
+        var right = cur.right - padX
+        val eta = a.trailing
+        if (eta != null) {
+            text.textSize = dp(22f); text.typeface = medium
+            val w = min(text.measureText(eta), dp(120f))
+            txt(c, eta, right, box.centerY() + dp(2f), 22f, ink, alpha, medium, right = true, maxW = dp(120f))
+            txt(c, "arrival", right, box.centerY() + dp(21f), 13f, gray, alpha, regular, right = true)
+            right -= w + dp(16f)
+        }
+        val tx = box.right + dp(16f)
+        val w = right - tx
+        // The subtitle is skipped when it only repeats the arrival time shown on the right.
+        val sub = a.subtitle.takeIf { it.isNotBlank() && (eta == null || !it.contains(eta)) }
+        if (sub != null) {
+            txt(c, a.title, tx, box.centerY() - dp(2f), 22f, ink, alpha, medium, maxW = w)
+            txt(c, sub, tx, box.centerY() + dp(19f), 15f, body, alpha, regular, maxW = w)
+        } else {
+            txt(c, a.title, tx, box.centerY() + dp(8f), 22f, ink, alpha, medium, maxW = w)
+        }
+        if (hasActions(a, s)) capsuleRow(c, a, box.bottom + dp(ROW_GAP + 2f), alpha, active)
     }
 
     private fun drawGeneric(c: Canvas, a: IslandActivity, s: IslandUiState, alpha: Int, active: Boolean) {
@@ -748,7 +766,9 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         val w = (cur.width() - 2 * padX - gap * (list.size - 1)) / list.size
         list.forEachIndexed { i, act ->
             val r = RectF(left + i * (w + gap), y, left + i * (w + gap) + w, y + h)
-            val (bg, fg) = actionColors(a, act.style)
+            // Wide destructive buttons ("Exit navigation") are tinted red rather than solid, so they don't shout.
+            val (bg, fg) = if (act.style == ActionStyle.DESTRUCTIVE) ((RED and 0x00FFFFFF) or 0x40000000) to TINT_RED
+                else actionColors(a, act.style)
             fill.color = bg; fill.alpha = Color.alpha(bg) * alpha / 255
             c.drawRoundRect(r, h / 2, h / 2, fill)
             if (act.glyph != null && act.label.isBlank()) {
@@ -1137,9 +1157,13 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     companion object {
         const val GREEN = 0xFF34C759.toInt()
         const val RED = 0xFFD71921.toInt()
+        private const val TINT_RED = 0xFFFF6961.toInt()
         private val CLOCK_TYPES = setOf(ActivityType.TIMER, ActivityType.STOPWATCH, ActivityType.TIMER_DONE, ActivityType.COUNTDOWN, ActivityType.RECORDING)
         /** Shared layout grid, in dp. */
         private const val PAD = 20f
+        /** Corner radius of every expanded card, in dp. */
+        const val EXPANDED_RADIUS = 32f
+        private const val NAV_ARROW = 48f
         /** Smallest gap between the screen's top edge and the island, in dp. */
         private const val MIN_TOP_GAP = 6f
         private const val BODY_GAP = 6f

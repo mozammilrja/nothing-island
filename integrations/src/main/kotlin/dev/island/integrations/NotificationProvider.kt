@@ -321,7 +321,8 @@ class NotificationProvider @Inject constructor(
                 id = "$id:$key", type = ActivityType.NAVIGATION, priority = PriorityClass.NAVIGATION, persistent = true,
                 title = navTitle, subtitle = navText, appName = apps.label(pkg), packageName = pkg,
                 iconKey = apps.iconKey(pkg), imageKey = arrowKey, glyph = Glyph.NAV_ARROW,
-                trailing = eta ?: shortText(ex), actions = actions,
+                trailing = eta ?: shortText(ex),
+                actions = actions.map { if (STOP_WORDS.containsMatchIn(it.label)) it.copy(style = ActionStyle.DESTRUCTIVE) else it },
                 origin = IslandActivity.Origin.NOTIFICATION,
             )
         }
@@ -449,6 +450,7 @@ class NotificationProvider @Inject constructor(
             Notification.CATEGORY_SERVICE, Notification.CATEGORY_STATUS, Notification.CATEGORY_PROGRESS,
             Notification.CATEGORY_MESSAGE, Notification.CATEGORY_SOCIAL, Notification.CATEGORY_RECOMMENDATION,
         )
+        private val STOP_WORDS = Regex("""\b(exit|stop|end|cancel)\b""", RegexOption.IGNORE_CASE)
         val NAV_PACKAGES = setOf(
             "com.google.android.apps.maps", "com.waze", "com.here.app.maps", "net.osmand", "net.osmand.plus",
             "app.organicmaps", "com.mapswithme.maps.pro", "com.sygic.aura", "com.tomtom.gplay.navapp", "ru.yandex.yandexnavi",
