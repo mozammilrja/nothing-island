@@ -1,0 +1,388 @@
+package dev.island.integrations
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Person
+import android.app.RemoteInput
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.BitmapDrawable
+import android.os.Bundle
+import android.os.SystemClock
+import android.service.notification.NotificationListenerService.Ranking
+import android.service.notification.StatusBarNotification
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.island.data.AppRule
+import dev.island.data.AppRuleDao
+import dev.island.data.SettingsRepository
+import dev.island.model.ActionStyle
+import dev.island.model.ActivityAction
+import dev.island.model.ActivityType
+import dev.island.model.AppFilterMode
+import dev.island.model.Chrono
+import dev.island.model.Glyph
+import dev.island.model.IslandActivity
+import dev.island.model.IslandSettings
+import dev.island.model.LiveSource
+import dev.island.model.PriorityClass
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Turns notifications into island activities: message previews (transient) and, from ongoing
+ * notifications, calls, navigation, clock timers and Live Updates (persistent).
+ * Notification text is only held in memory while shown; it is never stored or sent anywhere.
+ */
+@Singleton
+class NotificationProvider @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val images: ImageStore,
+    private val settingsRepo: SettingsRepository,
+    private val rulesDao: AppRuleDao,
+) : ActivityProvider {
+    override val id = "notif"
+
+    private val apps = AppInfo(context, images)
+    private var sink: ActivitySink? = null
+    private var scope: CoroutineScope? = null
+    private var settings = IslandSettings()
+    private var rules: Map<String, AppRule> = emptyMap()
+    /** Current interruption filter, kept up to date by the listener. */
+    var interruptionFilter: Int = NotificationManager.INTERRUPTION_FILTER_ALL
+
+    /** Persistent activities per notification key, grouped into sources by type. */
+    private val live = LinkedHashMap<String, IslandActivity>()
+    private val records = HashMap<String, Record>()
+    /** Recently shown message keys and their text, to avoid re-showing silent updates. */
+    private val recent = object : LinkedHashMap<String, Int>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 64
+    }
+
+    /** What we need to act on a notification later. */
+    private class Record(
+        val content: PendingIntent?,
+        val actions: Map<String, Notification.Action>,
+        val answer: PendingIntent? = null,
+        val decline: PendingIntent? = null,
+        val hangUp: PendingIntent? = null,
+    )
+
+    override fun start(sink: ActivitySink) {
+        this.sink = sink
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { s ->
+            s.launch { settingsRepo.settings.collectLatest { settings = it; publishLive() } }
+            s.launch { rulesDao.observe().collectLatest { list -> rules = list.associateBy { it.packageName } } }
+        }
+    }
+
+    override fun stop() {
+        scope?.cancel()
+        live.clear(); records.clear()
+        publishLive()
+        sink = null
+    }
+
+    /** Called by the listener with every active notification when it connects. */
+    fun onSnapshot(all: List<StatusBarNotification>, ranking: (String) -> Ranking?) {
+        live.clear()
+        all.forEach { handle(it, ranking(it.key), initial = true) }
+        publishLive()
+    }
+
+    fun onPosted(sbn: StatusBarNotification, ranking: Ranking?) {
+        handle(sbn, ranking, initial = false)
+        publishLive()
+    }
+
+    fun onRemoved(sbn: StatusBarNotification) {
+        val key = sbn.key
+        records.remove(key)
+        val removed = live.remove(key)
+        sink?.remove("$id:$key")
+        if (removed != null) publishLive()
+    }
+
+    // ---------------- classification ----------------
+
+    private fun handle(sbn: StatusBarNotification, ranking: Ranking?, initial: Boolean) {
+        if (sbn.packageName == context.packageName) return
+        val n = sbn.notification
+        val ex = n.extras
+        if (ex.containsKey(Notification.EXTRA_MEDIA_SESSION)) return // handled by MediaProvider
+        val key = sbn.key
+
+        classifyLive(sbn)?.let { a ->
+            live[key] = a
+            return
+        }
+        live.remove(key)
+        if (initial) return
+        if (!settings.notificationsEnabled) return
+        if (sbn.isOngoing || n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        if (!passesFilters(sbn, ranking)) return
+
+        val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+        if (title.isBlank() && text.isBlank()) return
+        // Duplicate prevention: identical content re-posted (silent updates) is ignored.
+        val sig = (title + "\u0000" + text).hashCode()
+        if (recent[key] == sig) return
+        recent[key] = sig
+
+        val msgs = ex.getParcelableArray(Notification.EXTRA_MESSAGES, Bundle::class.java)
+        val count = if (settings.groupNotifications) (msgs?.size ?: 1).coerceAtLeast(1) else 1
+        val actions = buildActions(n)
+        records[key] = Record(n.contentIntent, actions.second)
+        val privateOnLock = n.visibility != Notification.VISIBILITY_PUBLIC
+        sink?.post(
+            IslandActivity(
+                id = "$id:$key",
+                type = ActivityType.NOTIFICATION,
+                priority = if (n.category == Notification.CATEGORY_ALARM || ranking?.importance == NotificationManager.IMPORTANCE_HIGH && n.category == Notification.CATEGORY_REMINDER) PriorityClass.CRITICAL_ALERT else PriorityClass.NOTIFICATION,
+                persistent = false,
+                title = if (settings.showNotificationContent) title.ifBlank { apps.label(sbn.packageName) } else apps.label(sbn.packageName),
+                subtitle = if (settings.showNotificationContent) text else "New notification",
+                appName = apps.label(sbn.packageName),
+                packageName = sbn.packageName,
+                iconKey = largeIconKey(n, key) ?: apps.iconKey(sbn.packageName),
+                glyph = Glyph.MESSAGE,
+                actions = if (settings.notificationActions) actions.first else emptyList(),
+                timeoutMs = settings.notificationSeconds * 1000L,
+                sensitive = privateOnLock,
+                count = count,
+                origin = IslandActivity.Origin.NOTIFICATION,
+            )
+        )
+    }
+
+    private fun passesFilters(sbn: StatusBarNotification, ranking: Ranking?): Boolean {
+        val rule = rules[sbn.packageName]
+        when (settings.appFilterMode) {
+            AppFilterMode.ALLOWLIST -> if (rule?.allowed != true) return false
+            AppFilterMode.BLOCKLIST -> if (rule?.blocked == true) return false
+            AppFilterMode.ALL -> {}
+        }
+        if (ranking != null) {
+            if (ranking.isSuspended) return false
+            if (settings.skipSilentNotifications && ranking.importance < NotificationManager.IMPORTANCE_DEFAULT) return false
+            if (settings.respectDnd && interruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL && !ranking.matchesInterruptionFilter()) return false
+        }
+        return true
+    }
+
+    /** Quick reply (RemoteInput) first, then the other notification actions, at most three. */
+    private fun buildActions(n: Notification): Pair<List<ActivityAction>, Map<String, Notification.Action>> {
+        val out = ArrayList<ActivityAction>()
+        val map = HashMap<String, Notification.Action>()
+        n.actions.orEmpty().forEachIndexed { i, a ->
+            val hasInput = a.remoteInputs?.any { it.allowFreeFormInput } == true
+            if (hasInput && !settings.quickReply) return@forEachIndexed
+            val aid = "n$i"
+            map[aid] = a
+            out += ActivityAction(aid, a.title?.toString().orEmpty().ifBlank { if (hasInput) "Reply" else "Action" },
+                style = if (hasInput) ActionStyle.PRIMARY else ActionStyle.DEFAULT, needsInput = hasInput)
+        }
+        out.sortByDescending { it.needsInput }
+        return out.take(3) to map
+    }
+
+    private fun largeIconKey(n: Notification, key: String): String? {
+        val icon = n.getLargeIcon() ?: return null
+        val d = runCatching { icon.loadDrawable(context) }.getOrNull() ?: return null
+        val k = "notif-large:$key"
+        images.putIcon(k, d)
+        return k
+    }
+
+    private fun classifyLive(sbn: StatusBarNotification): IslandActivity? {
+        val n = sbn.notification
+        val ex = n.extras
+        val key = sbn.key
+        val pkg = sbn.packageName
+        val template = ex.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        val callType = ex.getInt(Notification.EXTRA_CALL_TYPE, 0)
+        val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+
+        // ---- Calls (CallStyle or call category) ----
+        val isCall = callType != 0 || template.endsWith("CallStyle") || n.category == Notification.CATEGORY_CALL
+        if (isCall && settings.callsEnabled) {
+            val incoming = callType == Notification.CallStyle.CALL_TYPE_INCOMING || callType == Notification.CallStyle.CALL_TYPE_SCREENING ||
+                (callType == 0 && n.fullScreenIntent != null && !sbn.isOngoing)
+            if (!incoming && !sbn.isOngoing && callType == 0) return null
+            fun byWord(vararg w: String) = n.actions.orEmpty().firstOrNull { a -> w.any { a.title?.toString()?.lowercase()?.contains(it) == true } }?.actionIntent
+            val answer = ex.getParcelable(Notification.EXTRA_ANSWER_INTENT, PendingIntent::class.java) ?: byWord("answer", "accept")
+            val decline = ex.getParcelable(Notification.EXTRA_DECLINE_INTENT, PendingIntent::class.java) ?: byWord("decline", "reject")
+            val hangUp = ex.getParcelable(Notification.EXTRA_HANG_UP_INTENT, PendingIntent::class.java) ?: byWord("hang up", "end call", "end")
+            records[key] = Record(n.contentIntent ?: n.fullScreenIntent, emptyMap(), answer, decline, hangUp)
+            val person = ex.getParcelable(Notification.EXTRA_CALL_PERSON, Person::class.java)
+            val avatarKey = person?.icon?.let { ic ->
+                runCatching { ic.loadDrawable(context) }.getOrNull()?.let { d ->
+                    (d as? BitmapDrawable)?.bitmap?.let { b -> "call-avatar:$key".also { k -> images.putImage(k, b) } }
+                }
+            }
+            val callActions = buildList {
+                if (incoming) {
+                    if (settings.callControls && decline != null) add(ActivityAction("decline", "Decline", ActionStyle.DESTRUCTIVE, Glyph.PHONE_END))
+                    if (settings.callControls && answer != null) add(ActivityAction("answer", "Answer", ActionStyle.ACCEPT, Glyph.PHONE))
+                } else if (settings.callControls && hangUp != null) add(ActivityAction("hangup", "End", ActionStyle.DESTRUCTIVE, Glyph.PHONE_END))
+            }
+            val zero = if (!incoming && n.`when` > 0) SystemClock.elapsedRealtime() - (System.currentTimeMillis() - n.`when`) else null
+            return IslandActivity(
+                id = "$id:$key",
+                type = if (incoming) ActivityType.INCOMING_CALL else ActivityType.ONGOING_CALL,
+                priority = if (incoming) PriorityClass.INCOMING_CALL else PriorityClass.ONGOING_CALL,
+                persistent = true,
+                title = person?.name?.toString() ?: title,
+                subtitle = if (settings.showCallerNumber) text else apps.label(pkg),
+                appName = apps.label(pkg), packageName = pkg,
+                iconKey = apps.iconKey(pkg), imageKey = avatarKey,
+                glyph = Glyph.PHONE, accent = IslandActivity.GREEN,
+                chrono = zero?.let { Chrono(zeroAtElapsed = it) },
+                actions = callActions,
+                sensitive = true,
+                origin = IslandActivity.Origin.NOTIFICATION,
+            )
+        }
+
+        if (!sbn.isOngoing) return null
+        records[key] = Record(n.contentIntent, n.actions.orEmpty().mapIndexed { i, a -> "n$i" to a }.toMap())
+        val actions = n.actions.orEmpty().mapIndexedNotNull { i, a ->
+            val label = a.title?.toString().orEmpty()
+            if (label.isBlank() || a.remoteInputs != null) null else ActivityAction("n$i", label)
+        }.take(3)
+
+        // ---- Navigation ----
+        if (n.category == Notification.CATEGORY_NAVIGATION) {
+            if (!settings.navigationEnabled) return null
+            val arrowKey = n.getLargeIcon()?.let { ic ->
+                runCatching { ic.loadDrawable(context) }.getOrNull()?.let { d ->
+                    val b = (d as? BitmapDrawable)?.bitmap ?: android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888).also { bm ->
+                        val c = android.graphics.Canvas(bm); d.setBounds(0, 0, 96, 96); d.draw(c)
+                    }
+                    "nav-arrow:$key".also { k -> images.putImage(k, b) }
+                }
+            }
+            val sub = ex.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
+            return IslandActivity(
+                id = "$id:$key", type = ActivityType.NAVIGATION, priority = PriorityClass.NAVIGATION, persistent = true,
+                title = title, subtitle = text, appName = apps.label(pkg), packageName = pkg,
+                iconKey = apps.iconKey(pkg), imageKey = arrowKey, glyph = Glyph.NAV_ARROW,
+                trailing = sub ?: shortText(ex), actions = actions,
+                origin = IslandActivity.Origin.NOTIFICATION,
+            )
+        }
+
+        // ---- Timers from clock apps (Android Live Update MetricStyle, or chronometer notifications) ----
+        val metrics = ex.getParcelableArrayList(EXTRA_METRICS, Bundle::class.java)
+        val chronoShown = ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
+        val promoted = n.flags and FLAG_PROMOTED_ONGOING != 0 || ex.getBoolean(EXTRA_REQUEST_PROMOTED, false)
+        val timerish = !metrics.isNullOrEmpty() || (chronoShown && n.category in TIMER_CATEGORIES)
+        if (timerish && LiveSource.CLOCK_APPS in settings.liveSources) {
+            var label = title
+            var chrono: Chrono? = null
+            metrics?.firstOrNull()?.let { m ->
+                label = m.getString("label")?.takeIf { it.isNotBlank() } ?: label
+                val v = m.getBundle("value")
+                if (v != null && v.getInt("_type", -1) == 1) {
+                    val cd = v.getBoolean("countDown", false)
+                    chrono = if (v.containsKey("zeroElapsedRealtime")) Chrono(zeroAtElapsed = v.getLong("zeroElapsedRealtime"), countDown = cd)
+                    else PAUSED_KEYS.firstNotNullOfOrNull { k -> (v.get(k) as? Number)?.toLong() }?.let { Chrono(frozenMs = it, countDown = cd) }
+                }
+            }
+            if (chrono == null && chronoShown) {
+                chrono = Chrono(zeroAtElapsed = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - n.`when`),
+                    countDown = ex.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false))
+            }
+            return IslandActivity(
+                id = "$id:$key", type = ActivityType.TIMER, priority = PriorityClass.TIMER_COMPLETION, persistent = true,
+                title = label.ifBlank { "Timer" }, subtitle = text, appName = apps.label(pkg), packageName = pkg,
+                iconKey = apps.iconKey(pkg), glyph = if (chrono?.countDown == false) Glyph.STOPWATCH else Glyph.TIMER,
+                accent = IslandActivity.ORANGE, chrono = chrono, trailing = shortText(ex),
+                actions = actions.mapIndexed { i, a -> if (i == 0) a.copy(style = ActionStyle.PRIMARY) else a },
+                origin = IslandActivity.Origin.NOTIFICATION,
+            )
+        }
+
+        // ---- Live Updates and progress (deliveries, rides, flights, downloads...) ----
+        val progressMax = ex.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        val indeterminate = ex.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        val isDownload = progressMax > 0 && !indeterminate
+        val wanted = (promoted && LiveSource.LIVE_UPDATES in settings.liveSources) ||
+            (isDownload && LiveSource.DOWNLOADS in settings.liveSources)
+        if (!wanted) return null
+        val progress = if (progressMax > 0) ex.getInt(Notification.EXTRA_PROGRESS, 0).toFloat() / progressMax else null
+        return IslandActivity(
+            id = "$id:$key", type = ActivityType.LIVE, priority = PriorityClass.BACKGROUND, persistent = true,
+            title = title.ifBlank { apps.label(pkg) }, subtitle = text, appName = apps.label(pkg), packageName = pkg,
+            iconKey = apps.iconKey(pkg), glyph = if (isDownload && !promoted) Glyph.DOWNLOAD else null,
+            trailing = shortText(ex) ?: progress?.let { "${(it * 100).toInt()}%" },
+            progress = progress, actions = actions,
+            sensitive = n.visibility != Notification.VISIBILITY_PUBLIC,
+            origin = IslandActivity.Origin.NOTIFICATION,
+        )
+    }
+
+    private fun shortText(ex: Bundle) = ex.getCharSequence(EXTRA_SHORT_CRITICAL_TEXT)?.toString()?.takeIf { it.isNotBlank() }
+
+    private fun publishLive() {
+        val s = sink ?: return
+        val enabled = live.values.filter {
+            when (it.type) {
+                ActivityType.INCOMING_CALL, ActivityType.ONGOING_CALL -> settings.callsEnabled
+                ActivityType.NAVIGATION -> settings.navigationEnabled
+                else -> true
+            }
+        }
+        s.setPersistent("$id-calls", enabled.filter { it.type == ActivityType.INCOMING_CALL || it.type == ActivityType.ONGOING_CALL })
+        s.setPersistent("$id-nav", enabled.filter { it.type == ActivityType.NAVIGATION })
+        s.setPersistent("$id-live", enabled.filter { it.type == ActivityType.TIMER || it.type == ActivityType.LIVE })
+    }
+
+    /** True while an incoming or ongoing call notification is showing. */
+    fun hasCallNotification() = live.values.any { it.type == ActivityType.INCOMING_CALL || it.type == ActivityType.ONGOING_CALL }
+
+    // ---------------- actions ----------------
+
+    override fun owns(activityId: String) = activityId.startsWith("$id:")
+
+    override fun onAction(activityId: String, actionId: String, input: String?): ActionResult {
+        val key = activityId.removePrefix("$id:")
+        val r = records[key] ?: return ActionResult.NotHandled
+        val pi: PendingIntent? = when (actionId) {
+            "answer" -> r.answer
+            "decline" -> r.decline
+            "hangup" -> r.hangUp
+            else -> null
+        }
+        if (pi != null) return ActionResult.Launch(pi)
+        val a = r.actions[actionId] ?: return ActionResult.NotHandled
+        val inputs = a.remoteInputs?.filter { it.allowFreeFormInput }.orEmpty()
+        if (inputs.isNotEmpty()) {
+            if (input.isNullOrBlank()) return ActionResult.NeedsInput(activityId, actionId, a.title?.toString() ?: "Reply")
+            val fill = Intent()
+            val results = Bundle().apply { inputs.forEach { putCharSequence(it.resultKey, input) } }
+            RemoteInput.addResultsToIntent(a.remoteInputs, fill, results)
+            return runCatching { a.actionIntent.send(context, 0, fill); ActionResult.Done }.getOrDefault(ActionResult.NotHandled)
+        }
+        return a.actionIntent?.let { ActionResult.Launch(it) } ?: ActionResult.NotHandled
+    }
+
+    override fun openIntent(activityId: String): PendingIntent? = records[activityId.removePrefix("$id:")]?.content
+
+    companion object {
+        private const val FLAG_PROMOTED_ONGOING = 0x00040000
+        private const val EXTRA_METRICS = "android.metrics"
+        private const val EXTRA_REQUEST_PROMOTED = "android.requestPromotedOngoing"
+        private const val EXTRA_SHORT_CRITICAL_TEXT = "android.shortCriticalText"
+        private val TIMER_CATEGORIES = setOf(Notification.CATEGORY_ALARM, Notification.CATEGORY_STOPWATCH)
+        private val PAUSED_KEYS = listOf("pausedElapsed", "pausedDuration", "elapsed", "duration", "remaining", "value")
+    }
+}
