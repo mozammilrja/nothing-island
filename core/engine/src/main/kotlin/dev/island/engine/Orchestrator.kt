@@ -258,6 +258,7 @@ class Orchestrator(
                 val mode = when (cur.type) {
                     ActivityType.NOTIFICATION -> IslandMode.NOTIFICATION
                     ActivityType.CHARGING -> IslandMode.CHARGING
+                    ActivityType.BLUETOOTH -> if (cur.popup) IslandMode.NOTIFICATION else IslandMode.COMPACT
                     ActivityType.TIMER_DONE -> IslandMode.INTERACTIVE
                     else -> IslandMode.COMPACT
                 }

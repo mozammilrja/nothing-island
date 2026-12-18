@@ -186,6 +186,7 @@ fun PreviewScreen(vm: AppViewModel, back: () -> Unit) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PillButton("Notification", onClick = { postTestNotification(context) })
                     PillButton("Charging", onClick = { vm.runtime.battery.preview() })
+                    PillButton("Earbuds", onClick = { vm.runtime.bluetooth.preview() })
                     PillButton("Silent mode", onClick = { vm.runtime.system.previewRinger() })
                 }
             }

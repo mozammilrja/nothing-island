@@ -152,6 +152,8 @@ data class IslandActivity(
     val sensitive: Boolean = false,
     /** Number of grouped items (e.g. 3 unread messages from one chat). */
     val count: Int = 1,
+    /** Opens as a big card when it arrives (accessory connected), then goes away on its own. */
+    val popup: Boolean = false,
     /** Where the data comes from, shown in diagnostics: native, notification-derived or system. */
     val origin: Origin = Origin.SYSTEM,
 ) {

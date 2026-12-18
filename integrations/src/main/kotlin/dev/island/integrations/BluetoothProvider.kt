@@ -63,12 +63,14 @@ class BluetoothProvider @Inject constructor(
                 BluetoothDevice.ACTION_ACL_CONNECTED -> {
                     lastAddress = dev.address
                     lastName = name(dev)
-                    show(lastName, "Connected", battery(dev))
+                    connectedAt = android.os.SystemClock.elapsedRealtime()
+                    show(lastName, "Connected", battery(dev), popup = true)
                 }
                 BluetoothDevice.ACTION_ACL_DISCONNECTED -> if (settings.bluetoothDisconnect) show(name(dev), "Disconnected", null, IslandActivity.GRAY)
                 ACTION_BATTERY_LEVEL_CHANGED -> if (dev.address == lastAddress && settings.bluetoothBattery) {
                     val lvl = i.getIntExtra(EXTRA_BATTERY_LEVEL, -1).takeIf { it in 0..100 } ?: return
-                    show(lastName, "Connected", lvl)
+                    // The battery usually arrives a moment after connecting: refresh the popup then, later only the pill.
+                    show(lastName, "Connected", lvl, popup = android.os.SystemClock.elapsedRealtime() - connectedAt < POPUP_WINDOW_MS)
                 }
             }
         }
@@ -131,20 +133,26 @@ class BluetoothProvider @Inject constructor(
     /** Battery through the hidden getter isn't allowed; only the public battery broadcast is used. */
     private fun battery(dev: BluetoothDevice): Int? = null
 
-    private fun show(name: String, status: String, battery: Int?, accent: Long = IslandActivity.WHITE) {
+    /** Shows what an earbuds connection looks like, from the app's test page (clearly named a preview). */
+    fun preview() = show("Earbuds (preview)", "Connected", 80, popup = true)
+
+    private var connectedAt = 0L
+
+    private fun show(name: String, status: String, battery: Int?, accent: Long = IslandActivity.WHITE, popup: Boolean = false) {
         sink?.post(
             IslandActivity(
                 id = "$id:conn", type = ActivityType.BLUETOOTH, priority = PriorityClass.BACKGROUND, persistent = false,
-                title = name, subtitle = status,
+                title = name, subtitle = status, appName = if (popup) "Bluetooth" else "", popup = popup && settings.bluetoothPopup,
                 trailing = if (battery != null && settings.bluetoothBattery) "$battery%" else status,
                 progress = battery?.div(100f), glyph = Glyph.HEADPHONES,
                 accent = if (battery != null) (if (battery <= 20) IslandActivity.RED else IslandActivity.GREEN) else accent,
-                timeoutMs = 3_500,
+                timeoutMs = if (popup && settings.bluetoothPopup) 4_500 else 3_500,
             )
         )
     }
 
     companion object {
+        private const val POPUP_WINDOW_MS = 8_000L
         const val ACTION_BATTERY_LEVEL_CHANGED = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
         const val EXTRA_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"
         private val HEADPHONE_TYPES = setOf(

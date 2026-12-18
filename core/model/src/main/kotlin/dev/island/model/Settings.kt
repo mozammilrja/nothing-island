@@ -130,6 +130,8 @@ data class IslandSettings(
     val bluetoothEnabled: Boolean = true,
     val bluetoothBattery: Boolean = true,
     val bluetoothDisconnect: Boolean = true,
+    /** Big card (earbuds drawing, name, battery) when earbuds or headphones connect. */
+    val bluetoothPopup: Boolean = true,
     // Navigation
     val navigationEnabled: Boolean = true,
     // Live activities & system activities

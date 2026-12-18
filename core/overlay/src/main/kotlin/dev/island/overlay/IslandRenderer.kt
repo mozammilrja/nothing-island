@@ -312,6 +312,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
                 val below = max(5.5f + nameLine + LINE * lines + DESCENT, NOTIF_AVATAR_DY + NOTIF_AVATAR / 2)
                 below - h0 / 2 / dp(1f) + (if (hasActions(a, s)) NOTIF_ROW_GAP + BUTTON_H else 0f) + NOTIF_BOTTOM
             }
+            ActivityType.BLUETOOTH -> if (a.popup) BODY_GAP + ACCESSORY_ART + BOTTOM else BODY_GAP + 18f + (if (safeSubtitle(a, s).isNotBlank()) LINE else 0f) + DESCENT + (if (a.progress != null) 13f else 0f) + BOTTOM
             ActivityType.MEDIA -> BODY_GAP + 60f + (if (config.showProgress && (a.media?.durationMs ?: 0) > 0) 58f else 30f) + 38f
             ActivityType.INCOMING_CALL -> BODY_GAP + 56f + BOTTOM + 2f
             ActivityType.ONGOING_CALL -> BODY_GAP + 54f + BOTTOM + 2f
@@ -653,6 +654,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
             ActivityType.NOTIFICATION -> drawNotification(c, a, s, alpha, active)
             ActivityType.NAVIGATION -> drawNavigation(c, a, s, alpha, active)
             in CLOCK_TYPES -> drawClock(c, a, s, alpha, active)
+            ActivityType.BLUETOOTH -> if (a.popup) drawAccessory(c, a, alpha) else drawGeneric(c, a, s, alpha, active)
             else -> drawGeneric(c, a, s, alpha, active)
         }
     }
@@ -870,6 +872,59 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         y += dp(DESCENT)
         a.progress?.let { y += dp(10f); bar(c, tx, tx + w, y, it, highlightOf(a), alpha); y += dp(3f) }
         if (hasActions(a, s)) capsuleRow(c, a, y + dp(ROW_GAP), alpha, active)
+    }
+
+    /**
+     * Accessory popup (earbuds or headphones connected): a drawing of the earbuds, the device name, and the battery
+     * as a dot ring when the accessory reports it. No battery is shown when it doesn't: never a made-up number.
+     */
+    private fun drawAccessory(c: Canvas, a: IslandActivity, alpha: Int) {
+        header(c, a, alpha)
+        val art = dp(ACCESSORY_ART)
+        val left = cur.left + padX
+        val top = bodyTop
+        drawEarbuds(c, left + art / 2, top + art / 2, art, alpha)
+        val tx = left + art + dp(16f)
+        val ringR = dp(22f)
+        val battery = a.progress
+        val textRight = cur.right - padX - (if (battery != null) ringR * 2 + dp(14f) else 0f)
+        txt(c, a.title, tx, top + art / 2 - dp(4f), 19f, ink, alpha, medium, maxW = textRight - tx)
+        txt(c, a.subtitle.ifBlank { "Connected" }, tx, top + art / 2 + dp(20f), 15f, body, alpha, regular, maxW = textRight - tx)
+        if (battery != null) {
+            val rcx = cur.right - padX - ringR; val rcy = top + art / 2
+            val n = 24
+            val lit = (battery.coerceIn(0f, 1f) * n).toInt()
+            val on = if (battery <= 0.2f) RED else GREEN
+            for (i in 0 until n) {
+                val ang = -Math.PI / 2 + 2 * Math.PI * i / n
+                fill.color = if (i < lit) on else gray; fill.alpha = alpha * (if (i < lit) 255 else 90) / 255
+                c.drawCircle(rcx + ringR * kotlin.math.cos(ang).toFloat(), rcy + ringR * kotlin.math.sin(ang).toFloat(), dp(1.8f), fill)
+            }
+            val pct = "${(battery * 100).toInt()}"
+            text.textSize = dp(16f); text.typeface = medium
+            txt(c, pct, rcx + text.measureText(pct) / 2, rcy + dp(6f), 16f, ink, alpha, medium, right = true)
+        }
+    }
+
+    /** Two simple earbuds (round head, short stem), drawn so no product artwork is needed. */
+    private fun drawEarbuds(c: Canvas, cx: Float, cy: Float, size: Float, alpha: Int) {
+        fill.color = button; fill.alpha = alpha
+        c.drawRoundRect(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2, size * 0.28f, size * 0.28f, fill)
+        val head = size * 0.16f
+        val stemW = size * 0.11f
+        val stemH = size * 0.34f
+        for (side in intArrayOf(-1, 1)) {
+            val hx = cx + side * size * 0.17f
+            val hy = cy - size * 0.12f
+            c.save()
+            c.rotate(side * 12f, hx, hy)
+            fill.color = ink; fill.alpha = alpha
+            c.drawRoundRect(hx - stemW / 2, hy, hx + stemW / 2, hy + stemH + head * 0.4f, stemW / 2, stemW / 2, fill)
+            c.drawCircle(hx, hy, head, fill)
+            fill.color = pal.surface; fill.alpha = alpha * 160 / 255
+            c.drawCircle(hx + side * head * 0.15f, hy - head * 0.1f, head * 0.38f, fill)
+            c.restore()
+        }
     }
 
     private fun hasActions(a: IslandActivity, s: IslandUiState) = config.showActions && a.actions.isNotEmpty() && !(s.redact && a.sensitive)
@@ -1334,6 +1389,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         /** Smallest gap between the screen's top edge and the island, in dp. */
         private const val MIN_TOP_GAP = 6f
         private const val BODY_GAP = 10f
+        private const val ACCESSORY_ART = 76f
         private const val BOTTOM = 20f
         private const val LINE = 23f
         private const val DESCENT = 6f
