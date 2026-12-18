@@ -42,6 +42,11 @@
   Vibrate pills checked on the phone. Battery saver and Do Not Disturb alerts now read "icon + On/Off". Settings
   backup (export/import JSON) added under Settings → Backup & restore.
 
+- User feedback: the camera looked off-centre after the top gap was added, and the island vanished with the shade.
+  The pill is now vertically centred on the camera and a bit thinner when needed to keep a 6 dp gap above it
+  (Phone (2a): 18–107 px, camera centre 62 px). The island stays above the shade by default (like iPhone); hiding
+  is a setting. Both checked on the phone.
+
 ## Next
 - Try Settings → Backup & restore export and import on the phone; start a Google Maps route and confirm the island shows it.
 - Connect the phone and run `IslandGalleryTest`, then review the PNGs; re-measure stopwatch-screen CPU.

@@ -102,14 +102,19 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
      * so sizes are expressed in those units and scaled to the phone's width (times the user's size setting).
      */
     private val pt get() = min(geometry.screenW, geometry.screenH).coerceAtLeast(1) / 393f * config.scale
-    /** Island height: Apple's 37.33 pt, but never smaller than the camera hole plus a small rim. */
-    private val h0 get() = max(37.33f * pt, 2 * geometry.r + dp(8f))
     /**
-     * Apple's island floats 11.33 pt below the top edge. Keep that gap, but never so low that the camera hole would
-     * peek out above the pill (the hole is black, so it simply disappears into the island).
+     * Island height and position. The pill is always centred on the camera (so the lens sits in the middle, not at an
+     * edge) and floats below the top of the screen like Apple's. Apple's height is 37.33 pt; when the camera is too
+     * close to the top for that, the pill gets a little thinner to keep a [MIN_TOP_GAP] gap, but always keeps a rim
+     * around the lens.
      */
-    private val top get() = if (state.landscape) dp(8f) else
-        min(11.33f * pt, geometry.cy - geometry.r - dp(1.5f)).coerceAtLeast(geometry.cy + geometry.r + dp(1.5f) - h0)
+    private val h0 get(): Float {
+        val apple = 37.33f * pt
+        if (state.landscape || geometry.cy <= 0f) return max(apple, 2 * geometry.r + dp(8f))
+        val withGap = 2 * (geometry.cy - dp(MIN_TOP_GAP))
+        return max(min(apple, withGap), 2 * geometry.r + dp(8f))
+    }
+    private val top get() = if (state.landscape) dp(8f) else geometry.cy - h0 / 2
     private val cy get() = top + h0 / 2
     private val cx get() = if (state.landscape) geometry.screenW / 2f else geometry.cx
 
@@ -1129,6 +1134,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         private val CLOCK_TYPES = setOf(ActivityType.TIMER, ActivityType.STOPWATCH, ActivityType.TIMER_DONE, ActivityType.COUNTDOWN, ActivityType.RECORDING)
         /** Shared layout grid, in dp. */
         private const val PAD = 20f
+        /** Smallest gap between the screen's top edge and the island, in dp. */
+        private const val MIN_TOP_GAP = 6f
         private const val BODY_GAP = 6f
         private const val BOTTOM = 16f
         private const val LINE = 21f

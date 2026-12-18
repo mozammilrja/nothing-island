@@ -87,13 +87,14 @@ class IslandDeviceTest {
         assertTrue("Island should be centred near the camera: $f", f.centerX() in 200..(device.displayWidth - 200))
     }
 
-    @Test fun islandHidesWhenShadeOpensAndReturns() {
+    /** Default setting: the island stays visible over the shade (Apple behaviour). */
+    @Test fun islandStaysAboveShade() {
         assumeTrue("Accessibility service is not enabled", serviceEnabled())
         device.pressHome()
         assertTrue(waitFor(10_000) { (islandFrame()?.width() ?: 0) > 40 })
         device.openNotification()
-        // With the shade open the island collapses to a point.
-        assertTrue("Island did not hide under the shade: ${islandFrame()}", waitFor(5_000) { (islandFrame()?.width() ?: 0) <= 40 })
+        Thread.sleep(1_500)
+        assertTrue("Island should stay visible over the shade: ${islandFrame()}", (islandFrame()?.width() ?: 0) > 40)
         device.pressBack()
         device.pressHome()
         assertTrue("Island did not come back: ${islandFrame()}", waitFor(5_000) { (islandFrame()?.width() ?: 0) > 40 })

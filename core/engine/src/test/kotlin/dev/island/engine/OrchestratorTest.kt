@@ -190,7 +190,11 @@ class OrchestratorTest {
         o.setEnvironment(Environment(screenOn = false))
         assertEquals(HideReason.SCREEN_OFF, o.state.value.hideReason)
         o.setEnvironment(Environment(shadeOpen = true))
+        // By default the island stays above the shade, like Apple's.
+        assertEquals(HideReason.NONE, o.state.value.hideReason)
+        o.setSettings(EngineSettings(hideInShade = true))
         assertEquals(HideReason.SHADE_OPEN, o.state.value.hideReason)
+        o.setSettings(EngineSettings())
         o.setEnvironment(Environment(landscape = true))
         assertEquals(HideReason.LANDSCAPE, o.state.value.hideReason)
         o.setEnvironment(Environment(statusBarVisible = false))

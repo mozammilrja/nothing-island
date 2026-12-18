@@ -22,7 +22,7 @@ Statuses:
 | Minimal mode | Needs device check | Unit-tested |
 | Error state (notification access off) | Needs device check | Health check every 30 s |
 | Spring morphing, reduced-motion cross-fade | Verified | Follows system animator scale |
-| Hide under notification shade | Verified | UI Automator test |
+| Stays above the notification shade (hide is optional) | Verified | Seen on the Phone (2a); Privacy & behaviour setting "Hide when the shade is open" restores hiding |
 | Hide in fullscreen apps / landscape | Verified | Observed in logs; alerts still shown when enabled |
 | Hide over security screens | Needs device check | Package and window-title based |
 | Lock-screen redaction | Needs device check | Unit-tested |

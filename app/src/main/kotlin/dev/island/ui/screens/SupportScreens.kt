@@ -54,6 +54,7 @@ fun PerformanceScreen(vm: AppViewModel, back: () -> Unit) {
             IntSliderRow("Animation frame cap", s.maxAnimationFps, 0..120, { v -> vm.update { it.copy(maxAnimationFps = (v / 30) * 30) } },
                 subtitle = if (s.maxAnimationFps == 0) "0 = match the display" else null)
         }
+        item { SwitchRow("Hide when the shade is open", s.hideInShade, { v -> vm.update { it.copy(hideInShade = v) } }, "Off: the island stays on top of the notification shade, like on iPhone") }
         item { SwitchRow("Alerts over fullscreen apps", s.alertsOverFullscreen, { v -> vm.update { it.copy(alertsOverFullscreen = v) } }, "Calls and alerts still appear over videos and games") }
         section("Measured now", "Read from this process; updates every 2 seconds.")
         item { InfoRow("Memory (PSS)", "${mem.totalPss / 1024} MB") }

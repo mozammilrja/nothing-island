@@ -24,6 +24,7 @@ fun IslandSettings.toEngineSettings(): EngineSettings {
         privacyMode = privacyMode,
         showOnLockScreen = showOnLockScreen,
         alertsOverFullscreen = alertsOverFullscreen,
+        hideInShade = hideInShade,
         expandedTimeoutMs = expandedTimeoutSec * 1000L,
     )
 }

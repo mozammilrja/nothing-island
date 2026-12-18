@@ -142,6 +142,8 @@ data class IslandSettings(
     val respectDnd: Boolean = true,
     // Performance
     val alertsOverFullscreen: Boolean = true,
+    /** Hide the island while the notification shade is pulled down (off: it stays on top, like Apple's). */
+    val hideInShade: Boolean = false,
     val maxAnimationFps: Int = 0,
     val lowPowerAnimations: Boolean = true,
     // Accessibility

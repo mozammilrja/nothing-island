@@ -38,6 +38,8 @@ data class EngineSettings(
     val showOnLockScreen: Boolean = true,
     /** In landscape or fullscreen apps, still show calls and transient alerts. */
     val alertsOverFullscreen: Boolean = true,
+    /** Hide while the notification shade is open; otherwise the island stays above it. */
+    val hideInShade: Boolean = false,
     val expandedTimeoutMs: Long = 8_000,
 )
 
@@ -238,7 +240,7 @@ class Orchestrator(
         val next: IslandUiState = run {
             if (!settings.enabled) return@run hidden(HideReason.DISABLED)
             if (!env.screenOn) return@run hidden(HideReason.SCREEN_OFF)
-            if (env.shadeOpen) return@run hidden(HideReason.SHADE_OPEN)
+            if (env.shadeOpen && settings.hideInShade) return@run hidden(HideReason.SHADE_OPEN)
             if (locked && !settings.showOnLockScreen) return@run hidden(HideReason.NONE)
             if (env.secureScreen) return@run hidden(HideReason.SECURE_SCREEN, IslandMode.SUSPENDED)
             if (paused) return@run hidden(HideReason.USER_PAUSED, IslandMode.SUSPENDED)
