@@ -158,16 +158,26 @@ class NotificationProvider @Inject constructor(
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return skip(sbn, "group summary")
         if (!passesFilters(sbn, ranking)) return
 
-        val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val text = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+        // Chat apps (WhatsApp, Telegram...) keep one notification per chat and append messages to it: the newest
+        // message is what's new, while the plain text fields can stay the same from one message to the next.
+        val msgs = BundleCompat.getParcelableArray(ex, Notification.EXTRA_MESSAGES, Bundle::class.java)
+        val last = msgs?.let { runCatching { Notification.MessagingStyle.Message.getMessagesFromBundleArray(it) }.getOrNull() }?.lastOrNull()
+        val group = ex.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)
+        val title = ((if (group) ex.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE) else null)
+            ?: ex.getCharSequence(Notification.EXTRA_TITLE))?.toString().orEmpty()
+        val text = when {
+            last?.text != null && group && last.senderPerson?.name != null -> "${last.senderPerson?.name}: ${last.text}"
+            last?.text != null -> last.text.toString()
+            else -> (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+        }
         if (title.isBlank() && text.isBlank()) return skip(sbn, "no title or text")
-        // Duplicate prevention: identical content re-posted (silent updates) is ignored.
-        val sig = (title + "\u0000" + text).hashCode()
+        // Duplicate prevention: the same content re-posted (silent updates) is ignored. A new chat message has a new
+        // timestamp, so even "ok" twice in a row shows both times.
+        val sig = listOf(title, text, last?.timestamp ?: 0L, msgs?.size ?: 0).hashCode()
         if (recent[key] == sig) return skip(sbn, "same content as before")
         recent[key] = sig
         android.util.Log.i("IslandNotif", "show ${sbn.packageName}")
 
-        val msgs = BundleCompat.getParcelableArray(ex, Notification.EXTRA_MESSAGES, Bundle::class.java)
         val count = if (settings.groupNotifications) (msgs?.size ?: 1).coerceAtLeast(1) else 1
         val actions = buildActions(n)
         records[key] = Record(n.contentIntent, actions.second)
