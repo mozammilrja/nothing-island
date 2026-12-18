@@ -58,6 +58,10 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     var listener: Listener? = null
     var doubleTapEnabled = false
 
+    /** Let the resting pill take taps (e.g. to reopen recent music). Set by the host. */
+    var idleTouchable = false
+        set(value) { if (field != value) { field = value; snapToTarget() } }
+
     /** True when hosted in a screen-sized overlay (coordinates are screen pixels); false when embedded in a layout. */
     var screenSpace = true
     private fun ex(e: MotionEvent) = if (screenSpace) e.rawX else e.x
@@ -263,7 +267,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
 
     private fun touchable(s: IslandUiState) = when (s.mode) {
         IslandMode.HIDDEN, IslandMode.SUSPENDED -> false
-        IslandMode.IDLE -> false
+        IslandMode.IDLE -> idleTouchable
         else -> true
     }
 
@@ -788,11 +792,13 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
                 if (longFired) return true
                 val dx = ex(e) - downX
                 val dy = ey(e) - downY
-                val swipe = dp(22f)
+                // Generous swipe distance so a slightly moving tap is never mistaken for a swipe.
+                val swipe = dp(32f)
                 when {
                     abs(dx) > swipe && abs(dx) > abs(dy) -> emit(if (dx < 0) Gesture.SWIPE_LEFT else Gesture.SWIPE_RIGHT, downZone)
                     abs(dy) > swipe -> emit(if (dy < 0) Gesture.SWIPE_UP else Gesture.SWIPE_DOWN, downZone)
-                    hypot(dx, dy) < slop * 2 -> {
+                    // Everything that is not a swipe is a tap: no dead zone between "tap" and "swipe".
+                    else -> {
                         val z = downZone
                         if (z?.id == "seek") {
                             val f = ((ex(e) - z.rect.left) / z.rect.width()).coerceIn(0f, 1f)

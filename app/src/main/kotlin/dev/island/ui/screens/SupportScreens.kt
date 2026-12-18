@@ -65,33 +65,6 @@ fun PerformanceScreen(vm: AppViewModel, back: () -> Unit) {
 }
 
 @Composable
-fun TroubleshootingScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
-    val context = LocalContext.current
-    val st by vm.status.collectAsStateWithLifecycle()
-    val state by vm.runtime.state.collectAsStateWithLifecycle()
-    PollWhileResumed(1500) { vm.refreshStatus() }
-    IslandScreen("Troubleshooting", back) {
-        section("Checks")
-        item { StatusRow("Accessibility service on", st.accessibility, null, "Fix") { go(Routes.OVERLAY_SETUP) } }
-        item { StatusRow("Island overlay running", st.overlayRunning, if (st.accessibility && !st.overlayRunning) "Turn the service off and on again" else null, "Fix") { context.openSettings(SystemStatus.accessibilitySettings()) } }
-        item { StatusRow("Notification access", st.notificationAccess, null, "Fix") { go(Routes.NOTIFICATION_ACCESS) } }
-        item { StatusRow("Notification listener connected", IslandNotificationListener.instance != null, "Reconnects automatically after updates", "Reconnect") {
-            NotificationListenerService.requestRebind(ComponentName(context, IslandNotificationListener::class.java))
-        } }
-        item { StatusRow("Unrestricted background use", st.batteryUnrestricted, null, "Fix") { go(Routes.BATTERY_OPTIMIZATION) } }
-        item { StatusRow("Exact alarms for timers", st.exactAlarms, "Without it timers may ring a little late") }
-        item { InfoRow("Island state", state.mode.name.lowercase() + if (state.hideReason.name != "NONE") " (${state.hideReason.name.lowercase().replace('_', ' ')})" else "") }
-        section("Common problems")
-        item { InfoTile("Island not visible", "Check the state above. It hides in landscape, fullscreen apps, with the shade open, and on security screens. If paused, switch it on in the dashboard.") }
-        item { InfoTile("Island is off-centre", "Use Calibration to nudge it around the camera.") }
-        item { InfoTile("No music or calls", "Notification access must be on. After the app updates, Android sometimes needs it toggled off and on.") }
-        item { InfoTile("Service stops by itself", "Allow unrestricted battery use and keep Nothing Island in recent apps.") }
-        item { NavRow("Calibration") { go(Routes.CALIBRATION) } }
-        item { NavRow("Diagnostics") { go(Routes.DIAGNOSTICS) } }
-    }
-}
-
-@Composable
 fun DiagnosticsScreen(vm: AppViewModel, back: () -> Unit) {
     val events by vm.diagnostics.collectAsStateWithLifecycle()
     val env = vm.runtime.environment()

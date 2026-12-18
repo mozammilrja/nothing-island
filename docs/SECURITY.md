@@ -5,8 +5,9 @@
   Diagnostics store only event kinds and short technical details (e.g. a provider name).
 - **Stored data**: settings, timers, stopwatch, countdowns, per-app rules (package names only), diagnostics.
   Backups and device transfer are disabled (`allowBackup=false`, data extraction rules exclude everything).
-- **Accessibility service**: window events only; reads window types, bounds and the foreground package name to decide
-  when to hide. It never reads node text, performs gestures or global actions.
+- **Accessibility service**: window events only. It reads window types and bounds, the foreground package name, and the
+  bounds (never the text) of the status bar's views so the island doesn't cover the clock or icons. The only action it
+  performs is opening the notification shade when the user swipes down on the resting island.
 - **Security screens**: the island hides over permission dialogs, package installers, credential manager and
   biometric/bouncer windows so it can't be used to obscure or imitate them.
 - **App lock** uses the system `BiometricPrompt` (biometric or device credential); the app never draws its own

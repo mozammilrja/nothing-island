@@ -181,6 +181,7 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
     }
 
     private fun render(s: IslandUiState) {
+        view?.idleTouchable = runtime.media.hasSession
         view?.render(s)
         val p = s.primary
         if (p?.id != lastPrimary && p != null && runtime.settings.value.haptics) {
@@ -212,6 +213,7 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
                 startActivity(MainActivity.intent(this, MainActivity.ROUTE_TROUBLESHOOTING).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             HostEffect.InCallScreen -> telecom.showInCallScreen()
+            HostEffect.OpenShade -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
             null -> {}
         }
     }

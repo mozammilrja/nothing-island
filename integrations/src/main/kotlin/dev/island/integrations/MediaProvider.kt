@@ -108,6 +108,12 @@ class MediaProvider @Inject constructor(
         publish()
     }
 
+    /** True while a media app has a playing or paused session, even after the island stopped showing it. */
+    val hasSession: Boolean get() = active() != null
+
+    /** The screen of the most recent media app, for tapping the resting island. */
+    fun sessionIntent(): PendingIntent? = active()?.sessionActivity
+
     private fun active(): MediaController? {
         val live = callbacks.keys.filter { it.metadata != null }
         return live.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }

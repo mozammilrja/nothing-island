@@ -56,6 +56,7 @@ sealed interface HostEffect {
     data class Reply(val activityId: String, val actionId: String, val label: String) : HostEffect
     data object OpenTroubleshooting : HostEffect
     data object InCallScreen : HostEffect
+    data object OpenShade : HostEffect
 }
 
 /**
@@ -202,6 +203,14 @@ class IslandRuntime @Inject constructor(
         if (zone == "outside") {
             if (st.expanded || st.showingStack) o.intent(UserIntent.Collapse)
             return null
+        }
+        // Resting island (nothing showing): tap reopens recent music, swipe down opens the shade as the status bar would.
+        if (target == null && st.mode == IslandMode.IDLE) {
+            return when (g) {
+                Gesture.TAP -> media.sessionIntent()?.let { HostEffect.Launch(it) }
+                Gesture.SWIPE_DOWN -> HostEffect.OpenShade
+                else -> null
+            }
         }
         if (g == Gesture.TAP && zone != null) {
             when {
