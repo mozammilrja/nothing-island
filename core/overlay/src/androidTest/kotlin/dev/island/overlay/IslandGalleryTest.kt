@@ -307,8 +307,83 @@ class IslandGalleryTest {
         assertTrue("Layout problems:\n" + failures.joinToString("\n"), failures.isEmpty())
     }
 
+    /**
+     * A phone shape to try the island on: screen size, density, camera hole (centre + radius, as Android's
+     * DisplayCutout would report it) and screen corner radius. Values are typical for each kind of phone.
+     */
+    private class Profile(val name: String, val w: Int, val h: Int, val dpi: Int, val cx: Float, val cy: Float, val r: Float,
+                          val corner: Float, val detected: Boolean = true)
+
+    private val profiles = listOf(
+        Profile("nothing_2a", 1084, 2412, 420, 540.25f, 62.25f, 29.25f, 132f),
+        Profile("pixel_centre_hole", 1080, 2400, 420, 540f, 58f, 26f, 120f),
+        Profile("samsung_a_centre_hole", 1080, 2340, 450, 540f, 52f, 24f, 95f),
+        Profile("small_720p", 720, 1600, 320, 360f, 40f, 18f, 70f),
+        Profile("large_1440p", 1440, 3200, 560, 720f, 84f, 38f, 160f),
+        Profile("wide_notch", 1080, 2280, 440, 540f, 40f, 40f, 90f),
+        Profile("corner_hole_left", 1080, 2400, 420, 92f, 66f, 30f, 120f),
+        Profile("no_cutout", 1080, 2400, 420, 540f, 0f, 0f, 0f, detected = false),
+    )
+
+    private val profileShots = listOf("core/idle", "timers/timer_compact", "music/playing_compact", "battery/charging_compact",
+        "multiple/split_timer_music", "notifications/message", "notifications/message_long", "music/playing_expanded",
+        "calls/incoming_expanded", "navigation/maps_style_expanded", "timers/timer_expanded", "multiple/stack_list")
+
+    @Test
+    fun renderDeviceProfiles() {
+        val root = File(ctx.filesDir, "devices").apply { deleteRecursively(); mkdirs() }
+        val manifest = StringBuilder("category\tname\tdescription\tissues\n")
+        val failures = ArrayList<String>()
+        val byName = shots().associateBy { "${it.category}/${it.name}" }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            for (pf in profiles) {
+                // The renderer reads density from its context, so each profile gets its own.
+                val pctx = ctx.createConfigurationContext(android.content.res.Configuration(ctx.resources.configuration).apply { densityDpi = pf.dpi })
+                val dens = pf.dpi / 160f
+                // No cutout reported: the service falls back to a pill 14 dp from the top, 10 dp "radius".
+                // Same rule as the app: centre camera -> around it; corner camera or none -> plain pill at the top centre.
+                val g = CutoutGeometry.forCutout(if (pf.detected) pf.cx else null, pf.cy, pf.r, pf.w, pf.h, dens)
+                // Status bar: clock on the left of a centre camera (~13.5% of the width), none left of a corner one.
+                val clockEnd = if (g.cx > pf.w / 3f) pf.w * 0.136f else 0f
+                for (key in profileShots) {
+                    val shot = byName[key] ?: continue
+                    val v = IslandRenderer(pctx, images)
+                    v.screenSpace = false
+                    v.config = shot.config
+                    v.geometry = g
+                    v.maxHalfWidth = 226.7f / 1084f * pf.w
+                    v.maxLeftWidth = (g.cx - clockEnd - 16 * dens).coerceAtLeast(0f)
+                    v.screenCornerRadius = pf.corner
+                    val vh = (pf.w * 0.95f).toInt()
+                    v.measure(View.MeasureSpec.makeMeasureSpec(pf.w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(vh, View.MeasureSpec.EXACTLY))
+                    v.layout(0, 0, pf.w, vh)
+                    v.show(shot.state)
+                    val bmp = Bitmap.createBitmap(pf.w, vh, Bitmap.Config.ARGB_8888)
+                    val c = Canvas(bmp)
+                    c.drawColor(BG)
+                    v.draw(c)
+                    val pal = if (shot.state.expanded || shot.state.showingStack) shot.config.expandedPalette else IslandPalette.Black
+                    val issues = ArrayList(check(bmp, v.shapeBounds(), g, shot.state, pal, dens))
+                    // The island must stay on the screen, clear of the rounded corners' straight-edge inset.
+                    v.shapeBounds().forEach { r -> if (r.left < 0f || r.right > pf.w) issues += "off screen (${r.left.toInt()}..${r.right.toInt()} of ${pf.w})" }
+                    // Mark the camera so the images show where the lens is.
+                    if (pf.detected) c.drawCircle(pf.cx, pf.cy, pf.r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF202020.toInt(); style = Paint.Style.STROKE; strokeWidth = 3f })
+                    val dir = File(root, pf.name).apply { mkdirs() }
+                    val name = key.replace('/', '_')
+                    File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    bmp.recycle()
+                    manifest.append("${pf.name}\t$name\t${shot.description}\t${issues.joinToString("; ")}\n")
+                    if (issues.isNotEmpty()) failures += "${pf.name}/$name: ${issues.joinToString("; ")}"
+                }
+            }
+        }
+        File(root, "manifest.tsv").writeText(manifest.toString())
+        assertTrue("Layout problems on other phones:\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
+
     /** Pixel checks on the island drawn over a flat background, before any reference text is added. */
-    private fun check(bmp: Bitmap, shapes: List<RectF>, g: CutoutGeometry, s: IslandUiState, pal: IslandPalette): List<String> {
+    private fun check(bmp: Bitmap, shapes: List<RectF>, g: CutoutGeometry, s: IslandUiState, pal: IslandPalette,
+                      density: Float = ctx.resources.displayMetrics.density): List<String> {
         // "Content" = clearly different from what's behind it: the card colour at the edges, the lens ring under the camera.
         val edgeRef = pal.surface
         val lensRef = if (pal.light) Color.BLACK else pal.surface
@@ -319,12 +394,12 @@ class IslandGalleryTest {
         // Only the straight top and bottom edges, between the rounded ends.
         // Same radius the renderer uses: capsule ends, or Apple's 44 pt corners on expanded cards (plus a margin).
         val pt = minOf(g.screenW, g.screenH) / 393f
-        val corner = minOf(main.height() / 2f, IslandRenderer.EXPANDED_RADIUS * ctx.resources.displayMetrics.density) + 4f
+        val corner = minOf(main.height() / 2f, IslandRenderer.EXPANDED_RADIUS * density) + 4f
         val x0 = (main.left + corner).toInt(); val x1 = (main.right - corner).toInt()
         var edgeHits = 0
         for (x in x0 until x1 step 2) {
             // The lens ring on light cards sits at the top edge by design (the camera is physically there).
-            if (pal.light && !s.landscape && abs(x - g.cx) <= g.r + dp(4f)) continue
+            if (pal.light && !s.landscape && abs(x - g.cx) <= g.r + 4 * density) continue
             for (dy in 2..band) {
                 if (differs(bmp, x, (main.top + dy).toInt(), edgeRef)) edgeHits++
                 if (differs(bmp, x, (main.bottom - 1 - dy).toInt(), edgeRef)) edgeHits++
@@ -332,11 +407,11 @@ class IslandGalleryTest {
         }
         if (edgeHits > 4) issues += "content touches top/bottom edge ($edgeHits px)"
         // 2. Content under the camera hole (it would be hidden by the lens). Portrait only.
-        if (!s.landscape && main.contains(g.cx, g.cy)) {
+        if (!s.landscape && g.detected && main.contains(g.cx, g.cy)) {
             var hidden = 0
             val rr = g.r - 2
             for (y in (g.cy - rr).toInt()..(g.cy + rr).toInt()) for (x in (g.cx - rr).toInt()..(g.cx + rr).toInt()) {
-                if (hypot(x - g.cx, y - g.cy) <= rr && differs(bmp, x, y, lensRef)) hidden++
+                if (hypot(x - g.cx, y - g.cy) <= rr && main.contains(x.toFloat(), y.toFloat()) && differs(bmp, x, y, lensRef)) hidden++
             }
             if (hidden > 6) issues += "content under the camera ($hidden px)"
         }

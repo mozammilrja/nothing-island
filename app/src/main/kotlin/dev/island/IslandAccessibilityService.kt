@@ -176,22 +176,19 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         val w = minOf(b.width(), b.height())
         val h = maxOf(b.width(), b.height())
         val cutout = metrics.windowInsets.displayCutout
-        var cx: Float; var cy: Float; var r: Float; var detected = true
         val p = cutout?.cutoutPath
         val top = cutout?.boundingRectTop
-        if (p != null && !p.isEmpty) {
+        val d = resources.displayMetrics.density
+        val g = if (p != null && !p.isEmpty) {
             val rf = RectF(); p.computeBounds(rf, true)
-            cx = rf.centerX(); cy = rf.centerY(); r = maxOf(rf.width(), rf.height()) / 2
+            CutoutGeometry.forCutout(rf.centerX(), rf.centerY(), maxOf(rf.width(), rf.height()) / 2, w, h, d)
         } else if (top != null && !top.isEmpty) {
-            cx = top.exactCenterX(); cy = top.exactCenterY(); r = minOf(top.width(), top.height()) / 2f
-        } else {
-            val d = resources.displayMetrics.density
-            cx = w / 2f; cy = 14 * d; r = 10 * d; detected = false
-        }
+            CutoutGeometry.forCutout(top.exactCenterX(), top.exactCenterY(), minOf(top.width(), top.height()) / 2f, w, h, d)
+        } else CutoutGeometry.forCutout(null, 0f, 0f, w, h, d)
         if (!s.autoCalibrate && s.manualRadius > 0) {
-            cx = s.manualCenterX.toFloat(); cy = s.manualCenterY.toFloat(); r = s.manualRadius.toFloat()
+            return CutoutGeometry(s.manualCenterX.toFloat() + s.offsetX, s.manualCenterY.toFloat() + s.offsetY, s.manualRadius.toFloat(), w, h, true)
         }
-        return CutoutGeometry(cx + s.offsetX, cy + s.offsetY, r, w, h, detected)
+        return g.copy(cx = g.cx + s.offsetX, cy = g.cy + s.offsetY)
     }
 
     /** The screen's top-left corner radius in px, from the public Display API (0 if the screen reports none). */

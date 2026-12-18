@@ -13,5 +13,7 @@ adb shell am instrument -w -e class dev.island.overlay.IslandGalleryTest dev.isl
 set -e
 rm -rf "$out"; mkdir -p "$out"
 adb exec-out run-as dev.island.overlay.test tar c -C files gallery | tar x -C "$out" --strip-components=1
+# Other phone shapes (IslandGalleryTest.renderDeviceProfiles), one folder per profile.
+adb exec-out run-as dev.island.overlay.test tar c -C files devices 2>/dev/null | tar x -C "$out" || true
 python3 scripts/gallery_html.py "$out" "$label"
 echo "Gallery: $out/index.html"

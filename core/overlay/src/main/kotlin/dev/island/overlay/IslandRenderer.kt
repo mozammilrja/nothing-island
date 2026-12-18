@@ -270,7 +270,25 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private fun expanded(extra: Float): RectF {
         val w = expandedWidth()
         val cardTop = expandedTop()
-        return RectF(cx - w / 2, cardTop, cx + w / 2, top + h0 + dp(extra))
+        return RectF(cx - w / 2, cardTop, cx + w / 2, top + h0 + dp(extra) + contentShift())
+    }
+
+    /**
+     * How far expanded content moves down. Its first row is centred on the camera; when the camera sits very close
+     * to the top (many Samsung / 720p phones, notches, no cutout) that row would touch the card's top edge, so the
+     * content (and the card's bottom) move down to keep [HEADER_INSET] above the row. 0 on most centre-hole phones.
+     */
+    private fun contentShift(): Float = if (state.landscape) 0f else max(0f, expandedTop() + dp(HEADER_INSET) - cy)
+
+    /** Draws expanded content moved down by [contentShift], with its touch targets moved to match. */
+    private inline fun shifted(c: Canvas, draw: () -> Unit) {
+        val dy = contentShift()
+        if (dy <= 0f) { draw(); return }
+        val first = zones.size
+        c.save(); c.translate(0f, dy)
+        draw()
+        c.restore()
+        for (i in first until zones.size) zones[i].rect.offset(0f, dy)
     }
 
     private fun compactSide(a: IslandActivity?): Float = maxOf(pillSide, when (a?.type) {
@@ -423,8 +441,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
             IslandMode.MINIMAL -> if (p != null) drawLeading(c, p, cur.left + dp(20f), dp(18f), a, s)
             IslandMode.COMPACT, IslandMode.DUAL, IslandMode.MULTIPLE, IslandMode.CHARGING -> if (p != null) drawCompact(c, p, s, a)
             IslandMode.EXPANDED, IslandMode.INTERACTIVE, IslandMode.NOTIFICATION -> when {
-                s.showingStack -> drawStack(c, s, a, active)
-                p != null && s.expanded -> drawExpanded(c, p, s, a, active)
+                s.showingStack -> shifted(c) { drawStack(c, s, a, active) }
+                p != null && s.expanded -> shifted(c) { drawExpanded(c, p, s, a, active) }
                 p != null -> drawCompact(c, p, s, a)
             }
             else -> {}
@@ -501,10 +519,13 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         val rightX = if (split) cx - h0 / 2 - dp(2f) else cur.right - dp(16f)
         // Trailing content must not start under the camera (portrait); landscape has no camera in the island.
         val trailMin = if (split) leadX + dp(14f) else if (s.landscape) cx else cx + h0 / 2 + dp(4f)
-        val glyphSize = h0 - dp(20f)
+        // Icons scale with the pill: on phones whose camera sits near the top the pill is thinner, and a fixed
+        // inset would shrink the icon to a dot.
+        val glyphSize = max(h0 - dp(20f), h0 * 0.42f)
+        val artSize = max(h0 - dp(16f), h0 * 0.55f)
         when (a.type) {
             ActivityType.MEDIA -> {
-                drawLeading(c, a, cur.left + dp(8f) + (h0 - dp(16f)) / 2, h0 - dp(16f), alpha, s)
+                drawLeading(c, a, cur.left + h0 / 2, artSize, alpha, s)
                 drawWave(c, rightX - dp(24f), cy, dp(24f), dp(16f), a.media?.playing == true, accentOf(a), alpha)
             }
             ActivityType.CHARGING, ActivityType.BATTERY -> {
@@ -1300,6 +1321,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         const val EXPANDED_RADIUS = 28f
         /** Gap above an expanded card and the smallest gap at its sides, in dp. */
         private const val EXPANDED_TOP_GAP = 10f
+        /** Minimum room between an expanded card's top edge and the centre of its first row (dp). */
+        private const val HEADER_INSET = 14f
         private const val NOTIF_AVATAR = 40f
         private const val NOTIF_AVATAR_GAP = 12f
         private const val NOTIF_ROW_GAP = 12f

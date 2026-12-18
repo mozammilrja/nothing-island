@@ -5,7 +5,23 @@ import android.graphics.drawable.Drawable
 import dev.island.model.WaveformStyle
 
 /** Camera hole geometry in screen pixels for the current rotation. */
-data class CutoutGeometry(val cx: Float, val cy: Float, val r: Float, val screenW: Int, val screenH: Int, val detected: Boolean)
+data class CutoutGeometry(val cx: Float, val cy: Float, val r: Float, val screenW: Int, val screenH: Int, val detected: Boolean) {
+    companion object {
+        /**
+         * Where the island goes for a camera cutout reported by Android (or null when there is none).
+         * A centre camera: around it. A camera near a corner (or none): a plain pill at the top centre, at the
+         * camera's height; wrapping a corner camera would push the island off the screen.
+         */
+        fun forCutout(cutoutCx: Float?, cutoutCy: Float, cutoutR: Float, screenW: Int, screenH: Int, density: Float): CutoutGeometry {
+            val centred = cutoutCx != null && kotlin.math.abs(cutoutCx - screenW / 2f) <= screenW * 0.15f
+            return when {
+                centred -> CutoutGeometry(cutoutCx!!, cutoutCy, cutoutR, screenW, screenH, true)
+                cutoutCx != null -> CutoutGeometry(screenW / 2f, cutoutCy, 10 * density, screenW, screenH, false)
+                else -> CutoutGeometry(screenW / 2f, 14 * density, 10 * density, screenW, screenH, false)
+            }
+        }
+    }
+}
 
 /** Visual options from settings. */
 data class RenderConfig(
