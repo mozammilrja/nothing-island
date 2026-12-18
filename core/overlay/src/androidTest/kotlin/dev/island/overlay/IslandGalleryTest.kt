@@ -188,6 +188,11 @@ class IslandGalleryTest {
             out += Shot("themes", "${pn}_timer", "Timer, $pn card", IslandUiState(mode = IslandMode.EXPANDED, primary = timer, expanded = true), cfg)
             out += Shot("themes", "${pn}_nav", "Navigation, $pn card", IslandUiState(mode = IslandMode.EXPANDED, primary = navMaps, expanded = true), cfg)
         }
+        for ((an, acc) in listOf("nothing_red" to 0xFFD71921.toInt(), "custom_blue" to 0xFF0A84FF.toInt(), "material_you" to 0xFFB6C4FF.toInt())) {
+            val cfg = RenderConfig(themeAccent = acc)
+            out += Shot("accents", "${an}_message", "Message, $an accent", IslandUiState(mode = IslandMode.NOTIFICATION, primary = note, expanded = true), cfg)
+            out += Shot("accents", "${an}_music", "Music, $an accent", IslandUiState(mode = IslandMode.EXPANDED, primary = media, expanded = true), cfg)
+        }
         out += Shot("notifications", "message_no_actions", "Actions hidden in settings", IslandUiState(mode = IslandMode.NOTIFICATION, primary = note, expanded = true), RenderConfig(showActions = false))
         three("notifications", "short", noteShort, IslandMode.NOTIFICATION)
 

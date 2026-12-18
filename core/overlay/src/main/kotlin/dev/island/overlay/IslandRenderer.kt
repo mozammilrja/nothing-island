@@ -437,6 +437,15 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     /** Activity accent; Nothing red becomes white when the user turns the red accent off. */
     private fun accentOf(a: IslandActivity): Int = a.accent.toInt().let { if (it == Color.WHITE) ink else if (it == RED) alertColor else pal.accent(it) }
 
+    /** Highlight colour for an activity with no colour of its own: the theme accent, else ink. */
+    private fun highlightOf(a: IslandActivity): Int = if (a.accent.toInt() == Color.WHITE) config.themeAccent ?: ink else accentOf(a)
+
+    /** Readable text on a filled [bg]. */
+    private fun onColor(bg: Int): Int {
+        val l = (0.299 * Color.red(bg) + 0.587 * Color.green(bg) + 0.114 * Color.blue(bg)) / 255
+        return if (l > 0.6) Color.BLACK else Color.WHITE
+    }
+
     /** Colour for alerts that are not buttons: recording dot, error mark, stack badge. */
     private val alertColor get() = config.alertAccent ?: ink
 
@@ -790,7 +799,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         // Label sits on the clock's line, like Apple's "Timer" caption.
         txt(c, safeTitle(a, s), labelX, midY + dp(6f), 16f, accentOf(a), alpha, medium, maxW = labelW)
         val prog = a.chrono?.progress(SystemClock.elapsedRealtime())
-        if (prog != null && a.type != ActivityType.TIMER_DONE) bar(c, cur.left + padX, cur.right - padX, midY + b / 2 + dp(14f), prog, accentOf(a), alpha)
+        if (prog != null && a.type != ActivityType.TIMER_DONE) bar(c, cur.left + padX, cur.right - padX, midY + b / 2 + dp(14f), prog, highlightOf(a), alpha)
     }
 
     /**
@@ -838,7 +847,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         val sub = safeSubtitle(a, s)
         if (sub.isNotBlank()) { y += dp(LINE); txt(c, sub, tx, y, 15f, body, alpha, regular, maxW = w) }
         y += dp(DESCENT)
-        a.progress?.let { y += dp(10f); bar(c, tx, tx + w, y, it, accentOf(a), alpha); y += dp(3f) }
+        a.progress?.let { y += dp(10f); bar(c, tx, tx + w, y, it, highlightOf(a), alpha); y += dp(3f) }
         if (hasActions(a, s)) capsuleRow(c, a, y + dp(ROW_GAP), alpha, active)
     }
 
@@ -847,7 +856,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private fun actionColors(a: IslandActivity, style: ActionStyle): Pair<Int, Int> = when (style) {
         ActionStyle.DESTRUCTIVE -> RED to Color.WHITE
         ActionStyle.ACCEPT -> GREEN to Color.WHITE
-        ActionStyle.PRIMARY -> if (accentOf(a) == ink) ink to pal.surface
+        ActionStyle.PRIMARY -> if (accentOf(a) == ink) (config.themeAccent?.let { it to onColor(it) } ?: (ink to pal.surface))
             else ((accentOf(a) and 0x00FFFFFF) or 0x4D000000) to accentOf(a)
         ActionStyle.DEFAULT -> button to ink
     }
@@ -880,7 +889,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
                 // Wide destructive buttons ("Exit navigation") are tinted red rather than solid, so they don't shout.
                 act.style == ActionStyle.DESTRUCTIVE -> ((RED and 0x00FFFFFF) or 0x40000000) to TINT_RED
                 // Reply is the main thing you do with a message: the one filled button.
-                act.needsInput && a.type == ActivityType.NOTIFICATION -> ink to pal.surface
+                act.needsInput && a.type == ActivityType.NOTIFICATION ->
+                    config.themeAccent?.let { it to onColor(it) } ?: (ink to pal.surface)
                 else -> actionColors(a, act.style)
             }
             fill.color = bg; fill.alpha = Color.alpha(bg) * alpha / 255
@@ -942,7 +952,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
             val tr = "-" + formatDuration(m.durationMs - pos)
             val bl = l + text.measureText("00:00") + dp(10f)
             val br = r - text.measureText("-00:00") - dp(10f)
-            bar(c, bl, br, y, pos.toFloat() / m.durationMs, ink, alpha)
+            bar(c, bl, br, y, pos.toFloat() / m.durationMs, config.themeAccent ?: ink, alpha)
             txt(c, tl, l, y + dp(4.5f), 12f, gray, alpha, medium)
             txt(c, tr, r, y + dp(4.5f), 12f, gray, alpha, medium, right = true)
             if (active && m.canSeek) zones.add(Zone(RectF(bl, y - dp(14f), br, y + dp(14f)), "seek", a))

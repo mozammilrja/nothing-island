@@ -1,5 +1,6 @@
 package dev.island
 
+import dev.island.model.ThemeMode
 import kotlinx.coroutines.flow.first
 import dev.island.overlay.IslandPalette
 import dev.island.model.ThemeResolver
@@ -199,6 +200,15 @@ class IslandRuntime @Inject constructor(
     private fun systemDark() =
         context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
+    /**
+     * The theme's colour for island highlights: wallpaper colour for Material You (a light tone, readable on black),
+     * otherwise the same accent as the app (Nothing red / custom accent; none for monochrome).
+     */
+    private fun themeAccent(s: IslandSettings): Int? = when (s.themeMode) {
+        ThemeMode.DYNAMIC -> runCatching { context.getColor(android.R.color.system_accent1_200) }.getOrNull()
+        else -> ThemeResolver.alertAccent(s)?.toInt()
+    }
+
     fun renderConfig(s: IslandSettings): RenderConfig {
         val power = context.getSystemService(PowerManager::class.java)
         val saver = s.lowPowerAnimations && power.isPowerSaveMode
@@ -207,6 +217,7 @@ class IslandRuntime @Inject constructor(
             expandedMarginDp = s.expandedMarginDp,
             outline = s.outline || s.highContrast,
             alertAccent = ThemeResolver.alertAccent(s)?.toInt(),
+            themeAccent = themeAccent(s),
             expandedPalette = when (ThemeResolver.islandCard(s, systemDark())) {
                 ThemeResolver.Card.BLACK -> IslandPalette.Black
                 ThemeResolver.Card.DARK -> IslandPalette.Dark

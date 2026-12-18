@@ -28,6 +28,11 @@ data class RenderConfig(
     val showLock: Boolean = false,
     /** Colours for expanded cards. The compact island and bubble always use [IslandPalette.Black]. */
     val expandedPalette: IslandPalette = IslandPalette.Black,
+    /**
+     * The app theme's colour for highlights on the (black) island: progress bars and the main button. Null = ink.
+     * Semantic colours (call green/red, timer orange, charging) are never replaced.
+     */
+    val themeAccent: Int? = null,
 )
 
 /**
