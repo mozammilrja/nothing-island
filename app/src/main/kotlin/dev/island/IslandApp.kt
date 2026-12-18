@@ -15,6 +15,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.HiltAndroidApp
 import dev.island.data.DiagnosticsDao
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -30,6 +31,27 @@ class IslandApp : Application(), Configuration.Provider {
             "diagnostics-prune", ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<DiagnosticsPruneWorker>(1, TimeUnit.DAYS).build(),
         )
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "update-check", ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<UpdateWorker>(3, TimeUnit.HOURS)
+                .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+                .build(),
+        )
+    }
+}
+
+/** Every few hours: if auto-update is on and GitHub has a newer build, download and install it. */
+@HiltWorker
+class UpdateWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val settings: dev.island.data.SettingsRepository,
+) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        if (!settings.settings.first().autoUpdate) return Result.success()
+        val release = Updater.check(applicationContext) ?: return Result.success()
+        Updater.downloadAndInstall(applicationContext, release)
+        return Result.success()
     }
 }
 

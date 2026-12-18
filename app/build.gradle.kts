@@ -12,8 +12,12 @@ android {
         applicationId = "dev.island"
         minSdk = 31
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.0.0"
+        // Build number = commit count, so a local build and the GitHub build of the same commit match.
+        val build = providers.exec { commandLine("git", "rev-list", "--count", "HEAD"); isIgnoreExitValue = true }
+            .standardOutput.asText.get().trim().toIntOrNull() ?: 1
+        versionCode = build
+        versionName = "1.0.$build"
+        buildConfigField("String", "UPDATE_REPO", "\"mozammilrja/nothing-island\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
@@ -23,7 +27,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -166,7 +166,7 @@ fun IslandNavHost(vm: AppViewModel, onboarded: Boolean, deepLink: String?, onDee
         page(Routes.PERFORMANCE) { PerformanceScreen(vm, back) }
         page(Routes.ACCESSIBILITY) { AccessibilityScreen(vm, back) }
         page(Routes.TROUBLESHOOTING) { TroubleshootingScreen(vm, back, go) }
-        page(Routes.ABOUT) { AboutScreen(back, go) }
+        page(Routes.ABOUT) { AboutScreen(vm, back, go) }
         page(Routes.LICENSES) { LicensesScreen(back) }
         page(Routes.RESET) { ResetScreen(vm, back) }
         page(Routes.BACKUP) { BackupScreen(vm, back) }

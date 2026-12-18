@@ -68,6 +68,8 @@ enum class LiveSource(val label: String, val origin: String) {
 data class IslandSettings(
     // General
     val enabled: Boolean = true,
+    /** Check GitHub for new builds and install them (see Updater). */
+    val autoUpdate: Boolean = true,
     val onboardingDone: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** ARGB accent used by [ThemeMode.CUSTOM] in the app and for island alerts. */

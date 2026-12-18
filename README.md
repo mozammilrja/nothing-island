@@ -45,3 +45,17 @@ Or open the app and follow the setup screens. On Android 13+ sideloaded apps mus
 | `uitest` | UI Automator tests run from a separate process |
 
 See [docs/](docs) for the PRD, architecture, feature matrix, compatibility notes, testing and performance results.
+
+## Automatic updates
+
+Every push to `main` runs `.github/workflows/release.yml`: tests, builds the APK and publishes it as a GitHub
+release tagged `build-<N>` (N = commit count, also the APK's versionCode). The app checks the latest release
+every few hours (and when you open About), downloads a newer APK and installs it through Android's
+PackageInstaller. Android asks you to confirm the first update; later ones usually install on their own.
+
+One-time setup:
+1. On the phone allow **Install unknown apps** for Nothing Island (About → Updates → Allow).
+2. In GitHub → Settings → Secrets and variables → Actions, add `SIGNING_KEYSTORE` = `base64 -w0 ~/.android/debug.keystore`
+   (the key that signed the APK already on the phone; Android rejects updates signed with another key).
+
+Turn it off in About → Update automatically.

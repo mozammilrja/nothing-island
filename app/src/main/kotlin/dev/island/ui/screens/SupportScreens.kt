@@ -23,6 +23,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.island.AppViewModel
 import dev.island.IslandNotificationListener
 import dev.island.SystemStatus
+import dev.island.Updater
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import dev.island.designsystem.Gap
 import dev.island.designsystem.InfoRow
 import dev.island.designsystem.IslandScreen
@@ -55,15 +58,44 @@ fun PerformanceScreen(vm: AppViewModel, back: () -> Unit) {
 }
 
 @Composable
-fun AboutScreen(back: () -> Unit, go: (String) -> Unit) {
+fun AboutScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val update by Updater.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { if (update is Updater.State.Idle || update is Updater.State.UpToDate) Updater.check(context) }
     IslandScreen("About", back) {
         item { InfoRow("Version", version ?: "?") }
+        section("Updates")
+        item {
+            val u = update
+            val (title, detail) = when (u) {
+                is Updater.State.Available -> "Build ${u.release.build} is available" to u.release.name
+                is Updater.State.Downloading -> "Downloading build ${u.release.build}" to "${u.percent}%"
+                is Updater.State.Installing -> "Installing build ${u.release.build}" to "The app restarts when it's done"
+                is Updater.State.Failed -> "Update problem" to u.reason
+                Updater.State.Checking -> "Checking GitHub…" to null
+                Updater.State.UpToDate -> "Up to date" to "You have the newest build"
+                Updater.State.Idle -> "Updates" to null
+            }
+            val action: Pair<String, () -> Unit>? = when {
+                u is Updater.State.Available && !Updater.canInstall(context) ->
+                    "Allow" to { context.startActivity(Updater.installPermissionIntent(context)) }
+                u is Updater.State.Available -> "Update" to { scope.launch { Updater.downloadAndInstall(context, u.release) }; Unit }
+                u is Updater.State.Downloading || u is Updater.State.Installing || u is Updater.State.Checking -> null
+                else -> "Check" to { scope.launch { Updater.check(context) }; Unit }
+            }
+            StatusRow(title, ok = u !is Updater.State.Failed, detail = detail, actionLabel = action?.first, onAction = action?.second)
+        }
+        item {
+            SwitchRow("Update automatically", settings?.autoUpdate ?: true, { on -> vm.update { it.copy(autoUpdate = on) } },
+                subtitle = "Checks GitHub every few hours and installs new builds")
+        }
         section("Disclaimer")
         item { InfoText("Nothing Island is an independent app. It is not made by, affiliated with or endorsed by Nothing Technology Limited or Apple Inc. \"Nothing\" and \"Dynamic Island\" are trademarks of their owners.") }
         section("How it works")
-        item { InfoText("Uses only public Android APIs: an accessibility overlay to draw, notifications and media sessions for content, and system broadcasts for battery, Bluetooth and ringer. No root, no hidden APIs, no accounts or analytics. The only network use is downloading album art from the address the music app provides, and only while album art is on.") }
+        item { InfoText("Uses only public Android APIs: an accessibility overlay to draw, notifications and media sessions for content, and system broadcasts for battery, Bluetooth and ringer. No root, no hidden APIs, no accounts or analytics. The only network use is downloading album art from the address the music app provides (only while album art is on) and checking the project's GitHub releases for new builds (only while updates are on).") }
         item { NavRow("Open-source licenses") { go(Routes.LICENSES) } }
     }
 }

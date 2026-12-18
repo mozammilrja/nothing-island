@@ -1,0 +1,61 @@
+# Every push to main: run the tests, build the APK, and publish it as a GitHub release tagged build-<N>
+# (N = commit count = the APK's versionCode). The app on the phone checks for these releases and updates itself.
+#
+# One-time setup: add a repository secret named SIGNING_KEYSTORE holding the base64 of the keystore that signed
+# the APK already on the phone (Settings → Secrets and variables → Actions). Android only accepts an update
+# signed with the same key.
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the build number is the commit count
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Signing key
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+        run: |
+          if [ -z "$SIGNING_KEYSTORE" ]; then
+            echo "::error::Add the SIGNING_KEYSTORE secret (see the top of this file)"; exit 1
+          fi
+          mkdir -p ~/.android
+          echo "$SIGNING_KEYSTORE" | base64 -d > ~/.android/debug.keystore
+
+      - name: Test and build
+        run: ./gradlew --console=plain test :app:assembleDebug
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=$(git rev-list --count HEAD)
+          cp app/build/outputs/apk/debug/app-debug.apk "island-build-$N.apk"
+          git log -1 --pretty=%B > notes.txt
+          gh release create "build-$N" "island-build-$N.apk" --title "Build $N" --notes-file notes.txt --target "$GITHUB_SHA" --latest
