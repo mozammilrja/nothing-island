@@ -1,4 +1,0 @@
-<resources>
-    <string name="app_name">Island</string>
-    <string name="a11y_desc">Draws the island pill around the front camera. It only checks whether the status bar is showing, so it can hide in fullscreen apps. It does not read app content.</string>
-</resources>
