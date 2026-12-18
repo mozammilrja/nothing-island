@@ -67,34 +67,71 @@ fun DashboardScreen(vm: AppViewModel, go: (String) -> Unit) {
         }
         item { SwitchRow("Island", s.enabled, { v -> vm.update { it.copy(enabled = v) } }, "Show the island around the camera") }
         item { NavRow("Live preview & tests", "See the current state and try alerts", Icons.Default.Visibility) { go(Routes.PREVIEW) } }
-        section("Look & feel")
-        item { NavRow("Appearance", null, Icons.Default.Palette) { go(Routes.APPEARANCE) } }
-        item { NavRow("Position & size", null, Icons.Default.CropFree) { go(Routes.POSITION) } }
-        item { NavRow("Animation", null, Icons.Default.Animation) { go(Routes.ANIMATION) } }
-        item { NavRow("Gestures", null, Icons.Default.TouchApp) { go(Routes.GESTURES) } }
-        section("Activities")
-        item { NavRow("Notifications", null, Icons.AutoMirrored.Filled.Message) { go(Routes.NOTIFICATIONS) } }
-        item { NavRow("Music", null, Icons.Default.MusicNote) { go(Routes.MUSIC) } }
-        item { NavRow("Calls", null, Icons.Default.Call) { go(Routes.CALLS) } }
+        if (state.stack.isNotEmpty()) {
+            section("Live now", "Activities the island is tracking, most important first")
+            state.stack.forEach { a ->
+                item(key = "live-${a.id}") { InfoRow(a.title.ifBlank { a.appName }, a.appName.ifBlank { a.type.name.lowercase().replace('_', ' ') }) }
+            }
+        }
+        section("Quick access")
         item { NavRow("Timer & stopwatch", null, Icons.Default.Timer) { go(Routes.TIMER) } }
-        item { NavRow("Navigation", null, Icons.Default.Navigation) { go(Routes.NAVIGATION) } }
-        item { NavRow("Live activities", null, Icons.Default.Bolt) { go(Routes.LIVE) } }
+        item { NavRow("Troubleshooting", null, Icons.Default.Build) { go(Routes.TROUBLESHOOTING) } }
+    }
+}
+
+/** Tab: every kind of activity the island can show, plus how they rank. */
+@Composable
+fun ActivitiesHubScreen(go: (String) -> Unit) {
+    IslandScreen("Activities", onBack = null) {
+        section("Communication")
+        item { NavRow("Notifications", "Previews, quick reply, filters", Icons.AutoMirrored.Filled.Message) { go(Routes.NOTIFICATIONS) } }
+        item { NavRow("Calls", "Incoming, ongoing and missed", Icons.Default.Call) { go(Routes.CALLS) } }
+        section("Media & devices")
+        item { NavRow("Music", "Artwork, controls, waveform", Icons.Default.MusicNote) { go(Routes.MUSIC) } }
+        item { NavRow("Bluetooth", "Accessories and battery", Icons.Default.Headphones) { go(Routes.BLUETOOTH) } }
         item { NavRow("Battery & charging", null, Icons.Default.BatteryChargingFull) { go(Routes.BATTERY) } }
-        item { NavRow("Bluetooth", null, Icons.Default.Headphones) { go(Routes.BLUETOOTH) } }
-        item { NavRow("System activities", null, Icons.Default.Tune) { go(Routes.SYSTEM) } }
+        section("Live activities")
+        item { NavRow("Timer & stopwatch", null, Icons.Default.Timer) { go(Routes.TIMER) } }
+        item { NavRow("Navigation", "Maps and other navigation apps", Icons.Default.Navigation) { go(Routes.NAVIGATION) } }
+        item { NavRow("Live updates", "Deliveries, rides, downloads, countdowns", Icons.Default.Bolt) { go(Routes.LIVE) } }
+        item { NavRow("System events", "Ringer, flashlight, network, recording", Icons.Default.Tune) { go(Routes.SYSTEM) } }
+        section("When several are active")
         item { NavRow("Priority", "Which activity wins", Icons.Default.Sort) { go(Routes.PRIORITY) } }
+    }
+}
+
+/** Tab: how the island and the app look and move. */
+@Composable
+fun AppearanceHubScreen(go: (String) -> Unit) {
+    IslandScreen("Appearance", onBack = null) {
+        section("Look")
+        item { NavRow("Theme & colours", "App theme, island cards, accent", Icons.Default.Palette) { go(Routes.APPEARANCE) } }
+        item { NavRow("Position & size", null, Icons.Default.CropFree) { go(Routes.POSITION) } }
+        item { NavRow("Camera calibration", null, Icons.Default.CenterFocusStrong) { go(Routes.CALIBRATION) } }
+        section("Feel")
+        item { NavRow("Animation", "Speed, bounce, reduced motion", Icons.Default.Animation) { go(Routes.ANIMATION) } }
+        item { NavRow("Gestures & haptics", null, Icons.Default.TouchApp) { go(Routes.GESTURES) } }
+        item { NavRow("Live preview", null, Icons.Default.Visibility) { go(Routes.PREVIEW) } }
+    }
+}
+
+/** Tab: privacy, behaviour, help and about. */
+@Composable
+fun SettingsHubScreen(go: (String) -> Unit) {
+    IslandScreen("Settings", onBack = null) {
         section("Privacy & behaviour")
         item { NavRow("Privacy", null, Icons.Default.Shield) { go(Routes.PRIVACY) } }
         item { NavRow("Lock screen", null, Icons.Default.Lock) { go(Routes.LOCK_SCREEN) } }
         item { NavRow("Do Not Disturb", null, Icons.Default.DoNotDisturbOn) { go(Routes.DND) } }
-        item { NavRow("Performance", null, Icons.Default.Speed) { go(Routes.PERFORMANCE) } }
         item { NavRow("Accessibility", null, Icons.Default.Accessibility) { go(Routes.ACCESSIBILITY) } }
+        item { NavRow("Performance", null, Icons.Default.Speed) { go(Routes.PERFORMANCE) } }
         section("Help")
         item { NavRow("Setup & permissions", null, Icons.Default.Checklist) { go(Routes.PERMISSIONS) } }
-        item { NavRow("Calibration", null, Icons.Default.CenterFocusStrong) { go(Routes.CALIBRATION) } }
         item { NavRow("Troubleshooting", null, Icons.Default.Build) { go(Routes.TROUBLESHOOTING) } }
         item { NavRow("Diagnostics", null, Icons.Default.QueryStats) { go(Routes.DIAGNOSTICS) } }
+        section("App")
         item { NavRow("About", null, Icons.Default.Info) { go(Routes.ABOUT) } }
+        item { NavRow("Reset", null, Icons.Default.RestartAlt) { go(Routes.RESET) } }
     }
 }
 

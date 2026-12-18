@@ -33,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -314,3 +315,27 @@ fun SwatchRow(title: String, colors: List<Pair<String, Long>>, selected: Long, o
 
 @Composable
 fun Gap(h: Dp) = Spacer(Modifier.height(h))
+
+/** One destination of [NothingNavigationBar]. */
+data class NavTab(val route: String, val label: String, val icon: ImageVector)
+
+/** Bottom navigation shared by the four top-level tabs: monochrome, with the selected tab in the accent colour. */
+@Composable
+fun NothingNavigationBar(tabs: List<NavTab>, selected: String?, onSelect: (String) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    androidx.compose.material3.NavigationBar(containerColor = cs.background, tonalElevation = 0.dp) {
+        tabs.forEach { t ->
+            NavigationBarItem(
+                selected = t.route == selected,
+                onClick = { if (t.route != selected) onSelect(t.route) },
+                icon = { Icon(t.icon, contentDescription = null) },
+                label = { Text(t.label, style = MaterialTheme.typography.labelMedium) },
+                colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                    selectedIconColor = cs.primary, selectedTextColor = cs.onBackground,
+                    indicatorColor = cs.surfaceVariant,
+                    unselectedIconColor = cs.onSurfaceVariant, unselectedTextColor = cs.onSurfaceVariant,
+                ),
+            )
+        }
+    }
+}

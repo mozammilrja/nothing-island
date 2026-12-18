@@ -1,6 +1,21 @@
 package dev.island.ui
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.navigation.compose.currentBackStackEntryAsState
+import dev.island.designsystem.NavTab
+import dev.island.designsystem.NothingNavigationBar
 import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -23,6 +38,9 @@ object Routes {
     const val CALIBRATION = "calibration"
     // Main
     const val DASHBOARD = "dashboard"
+    const val ACTIVITIES = "activities"
+    const val APPEARANCE_HUB = "appearance_hub"
+    const val SETTINGS = "settings"
     const val PREVIEW = "preview"
     const val APPEARANCE = "appearance"
     const val POSITION = "position"
@@ -63,7 +81,23 @@ fun IslandNavHost(vm: AppViewModel, onboarded: Boolean, deepLink: String?, onDee
     }
     val back: () -> Unit = { nav.popBackStack() }
     val go: (String) -> Unit = { nav.navigate(it) { launchSingleTop = true } }
-    NavHost(nav, startDestination = if (onboarded) Routes.DASHBOARD else Routes.WELCOME) {
+    val current by nav.currentBackStackEntryAsState()
+    val route = current?.destination?.route
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0),
+        bottomBar = {
+            if (route in TAB_ROUTES) NothingNavigationBar(TABS, route) { r ->
+                nav.navigate(r) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        },
+    ) { pad ->
+    NavHost(nav, startDestination = if (onboarded) Routes.DASHBOARD else Routes.WELCOME,
+        modifier = Modifier.padding(bottom = pad.calculateBottomPadding()).consumeWindowInsets(pad)) {
         composable(Routes.WELCOME) { WelcomeScreen(next = { go(Routes.INTRO) }) }
         composable(Routes.INTRO) { IntroScreen(back, next = { go(Routes.COMPATIBILITY) }) }
         composable(Routes.COMPATIBILITY) { CompatibilityScreen(vm, back, next = { go(Routes.PERMISSIONS) }) }
@@ -75,6 +109,9 @@ fun IslandNavHost(vm: AppViewModel, onboarded: Boolean, deepLink: String?, onDee
             CalibrationScreen(vm, back, done = if (onboarded) null else { { finishOnboarding(vm, nav) } })
         }
         composable(Routes.DASHBOARD) { DashboardScreen(vm, go) }
+        composable(Routes.ACTIVITIES) { ActivitiesHubScreen(go) }
+        composable(Routes.APPEARANCE_HUB) { AppearanceHubScreen(go) }
+        composable(Routes.SETTINGS) { SettingsHubScreen(go) }
         composable(Routes.PREVIEW) { PreviewScreen(vm, back) }
         composable(Routes.APPEARANCE) { AppearanceScreen(vm, back) }
         composable(Routes.POSITION) { PositionScreen(vm, back, go) }
@@ -103,7 +140,16 @@ fun IslandNavHost(vm: AppViewModel, onboarded: Boolean, deepLink: String?, onDee
         composable(Routes.LICENSES) { LicensesScreen(back) }
         composable(Routes.RESET) { ResetScreen(vm, back) }
     }
+    }
 }
+
+private val TABS = listOf(
+    NavTab(Routes.DASHBOARD, "Home", Icons.Default.Home),
+    NavTab(Routes.ACTIVITIES, "Activities", Icons.Default.Bolt),
+    NavTab(Routes.APPEARANCE_HUB, "Appearance", Icons.Default.Palette),
+    NavTab(Routes.SETTINGS, "Settings", Icons.Default.Settings),
+)
+private val TAB_ROUTES = TABS.map { it.route }.toSet()
 
 private fun finishOnboarding(vm: AppViewModel, nav: NavHostController) {
     vm.update { it.copy(onboardingDone = true) }

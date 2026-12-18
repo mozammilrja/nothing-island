@@ -45,7 +45,7 @@ Statuses:
 | Stopwatch (start, pause, lap, reset) | Verified | |
 | Timers survive app update / reboot | Partial (Android) | Survived reinstall on device; reboot repair is unit-tested. Android clears alarms on update, they are re-armed on boot only |
 | Other clock apps' timers | Partial (Android) | Works for apps that post a chronometer or Android 16+ MetricStyle notification (Google Clock verified earlier) |
-| Navigation turn-by-turn | External | Depends on the navigation app's ongoing notification |
+| Navigation turn-by-turn | External, needs device check | Ongoing notification with category `navigation`, or from a known navigation app (Google Maps, Waze, HERE, OsmAnd, Organic Maps, Sygic, TomTom, Yandex). When the text is only in a custom layout (Google Maps), it is read from that layout through the public `RemoteViews.apply` API. Not yet confirmed with a live Maps route |
 | Android Live Updates | Partial (Android) | Android 16+ promoted ongoing notifications only |
 | Downloads / uploads with progress | Partial (Android) | From progress notifications |
 | Calendar meetings | Needs device check | READ_CALENDAR |

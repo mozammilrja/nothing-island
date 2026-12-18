@@ -24,7 +24,22 @@
   - Stopwatch digits and dot ring draw from the clock in the draw phase only (no recomposition per tick).
     CPU not yet re-measured on device.
 
+- Evening, phone on USB:
+  - `IslandGalleryTest` ran on the Nothing Phone (2a): all layouts pass the automatic checks (nothing cut off by the
+    rounded shape, nothing under the camera). Images are in `build/gallery/A142-api37/`.
+  - Island now floats below the top edge like Apple's (11.33 pt gap, about 29 px on this phone) while still covering
+    the camera. Checked on the phone with a screenshot.
+  - Split island: the main pill now ends just past the camera and grows to the left, where the status bar has more
+    room, so the timer or call time no longer sits under the camera. The "+N" badge is drawn on the bubble.
+  - Compact labels either fit whole or are left out (no "Cha…"); duplicated words such as "Silent Silent" are gone;
+    charging shows bolt and percentage left of the camera, dots on the right.
+  - App theme modes: system, light, dark, AMOLED, Nothing monochrome, Material You and custom accent; expanded island
+    cards can stay black or follow the app or system theme.
+  - Four-tab bottom navigation (Home, Activities, Appearance, Settings). Built and installed; not yet looked at on
+    screen because the phone was locked and the emulator's screenshot tool failed.
+
 ## Next
+- Look at the new bottom navigation on the phone; start a Google Maps route and confirm the island shows it.
 - Connect the phone and run `IslandGalleryTest`, then review the PNGs; re-measure stopwatch-screen CPU.
 - Re-verify music, calls, quick reply, Bluetooth, navigation and calendar with real apps (see FEATURE_MATRIX
   "Needs device check").
