@@ -9,9 +9,9 @@ How light/dark theming and colour flow through the app. Token values are listed 
 | Settings app (`MainActivity`, `TimerScreen`, `ReplyActivity`) | Jetpack Compose + Material 3 | `IslandTheme` in `core/designsystem/.../Theme.kt` |
 | The island overlay | A custom `View` drawing on `Canvas` (`IslandRenderer`) | Hard-coded colours in `IslandRenderer.Companion` and `IslandActivity` accents |
 
-The resting (compact) island is always black so it blends with the camera hole. Expanded cards follow the app theme
-by default (`IslandAppearance.FOLLOW_APP`: light theme = white card, dark = dark card, AMOLED = black); "Always black",
-"Follow system" and "High contrast" are options. On a light card a small black ring is drawn just around the lens.
+The resting (compact) island is always black so it blends with the camera hole. Expanded cards are black by default too
+(`IslandAppearance.ALWAYS_BLACK`): a white card around the camera stops looking like an island. "Follow app theme",
+"Follow system" and "High contrast" are opt-in options in Appearance. On a light card a small black ring is drawn just around the lens.
 Colours come from `IslandPalette` (resolved by `ThemeResolver.islandCard`), not from `MaterialTheme`.
 
 ## Compose theme

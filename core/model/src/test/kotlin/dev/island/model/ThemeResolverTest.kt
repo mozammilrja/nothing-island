@@ -18,10 +18,10 @@ class ThemeResolverTest {
         assertTrue(ThemeResolver.isDark(ThemeMode.AMOLED, false))
     }
 
-    @Test fun islandFollowsTheThemeByDefault() {
-        assertEquals(Card.LIGHT, ThemeResolver.islandCard(IslandSettings(themeMode = ThemeMode.LIGHT), systemDark = false))
-        assertEquals(Card.DARK, ThemeResolver.islandCard(IslandSettings(themeMode = ThemeMode.SYSTEM), systemDark = true))
-        assertEquals(Card.BLACK, ThemeResolver.islandCard(IslandSettings(islandAppearance = IslandAppearance.ALWAYS_BLACK, themeMode = ThemeMode.LIGHT), false))
+    @Test fun islandIsBlackByDefaultEvenInLightTheme() {
+        // User feedback: a white card with the camera in it no longer looks like an island.
+        assertEquals(Card.BLACK, ThemeResolver.islandCard(IslandSettings(themeMode = ThemeMode.LIGHT), systemDark = false))
+        assertEquals(Card.BLACK, ThemeResolver.islandCard(IslandSettings(themeMode = ThemeMode.SYSTEM), systemDark = true))
     }
 
     @Test fun islandFollowsAppOrSystemWhenAsked() {
