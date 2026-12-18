@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nothing Island</string>
+    <string name="a11y_summary">Draws the island around the camera</string>
+    <string name="a11y_desc">Nothing Island uses this service only to draw the island above the status bar and to know whether the status bar, notification shade or a fullscreen app is showing, so it can hide at the right time. It does not read, store or send the text on your screen.</string>
+</resources>

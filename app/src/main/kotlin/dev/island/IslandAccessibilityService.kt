@@ -1,0 +1,308 @@
+package dev.island
+
+import android.accessibilityservice.AccessibilityService
+import android.app.ActivityOptions
+import android.app.KeyguardManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.RectF
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.util.Log
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
+import dagger.hilt.android.AndroidEntryPoint
+import dev.island.integrations.ImageStore
+import dev.island.integrations.TelecomProvider
+import dev.island.model.ActivityType
+import dev.island.model.Gesture
+import dev.island.model.IslandActivity
+import dev.island.model.IslandSettings
+import dev.island.model.IslandUiState
+import dev.island.overlay.CutoutGeometry
+import dev.island.overlay.IslandRenderer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Hosts the island window. An accessibility overlay is used because it is the only public window type that
+ * draws above the status bar and receives touches there; see docs/ANDROID_COMPATIBILITY.md.
+ * Window content is never read: only the window list (types and bounds) and the foreground package name.
+ */
+@AndroidEntryPoint
+class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listener {
+
+    @Inject lateinit var runtime: IslandRuntime
+    @Inject lateinit var images: ImageStore
+    @Inject lateinit var telecom: TelecomProvider
+
+    private val main = Handler(Looper.getMainLooper())
+    private var scope: CoroutineScope? = null
+    private lateinit var wm: WindowManager
+    private var view: IslandRenderer? = null
+    private lateinit var lp: WindowManager.LayoutParams
+    private var lastPrimary: String? = null
+    private var foregroundPkg: String? = null
+    private val healthCheck = object : Runnable {
+        override fun run() { runtime.checkHealth(); main.postDelayed(this, 30_000) }
+    }
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val e = runtime.environment()
+            when (i.action) {
+                Intent.ACTION_SCREEN_ON -> runtime.setEnvironment(e.copy(screenOn = true, locked = keyguard().isKeyguardLocked))
+                Intent.ACTION_SCREEN_OFF -> runtime.setEnvironment(e.copy(screenOn = false, locked = true))
+                Intent.ACTION_USER_PRESENT -> runtime.setEnvironment(e.copy(locked = false))
+                PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> applySettings(runtime.settings.value)
+            }
+        }
+    }
+
+    override fun onServiceConnected() {
+        instance = this
+        wm = getSystemService(WindowManager::class.java)
+        runtime.start()
+        runtime.setEnvironment(
+            runtime.environment().copy(
+                screenOn = getSystemService(PowerManager::class.java).isInteractive,
+                locked = keyguard().isKeyguardLocked,
+                landscape = isLandscape(),
+            )
+        )
+        buildWindow()
+        registerReceiver(receiver, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }, RECEIVER_NOT_EXPORTED)
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        scope = s
+        s.launch { runtime.state.collect { render(it) } }
+        s.launch { runtime.settings.collectLatest { applySettings(it) } }
+        main.postDelayed(healthCheck, 30_000)
+        Log.i(TAG, "connected")
+    }
+
+    private fun keyguard() = getSystemService(KeyguardManager::class.java)
+
+    /** From the display's rotation: the service's own configuration can lag behind during app transitions. */
+    private fun isLandscape(): Boolean {
+        val rot = getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)?.rotation
+        return rot == android.view.Surface.ROTATION_90 || rot == android.view.Surface.ROTATION_270
+    }
+
+    // ---------------- window ----------------
+
+    private fun buildWindow() {
+        view?.let { runCatching { wm.removeView(it) } }
+        val v = IslandRenderer(this, images)
+        v.listener = this
+        v.geometry = geometry(runtime.settings.value)
+        lp = WindowManager.LayoutParams(
+            1, 1,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            fitInsetsTypes = 0
+            title = "Island"
+        }
+        wm.addView(v, lp)
+        view = v
+        v.render(runtime.state.value)
+    }
+
+    /** Camera cutout from the public DisplayCutout API, corrected by the user's calibration. */
+    private fun geometry(s: IslandSettings): CutoutGeometry {
+        val metrics = wm.maximumWindowMetrics
+        val b = metrics.bounds
+        val w = minOf(b.width(), b.height())
+        val h = maxOf(b.width(), b.height())
+        val cutout = metrics.windowInsets.displayCutout
+        var cx: Float; var cy: Float; var r: Float; var detected = true
+        val p = cutout?.cutoutPath
+        val top = cutout?.boundingRectTop
+        if (p != null && !p.isEmpty) {
+            val rf = RectF(); p.computeBounds(rf, true)
+            cx = rf.centerX(); cy = rf.centerY(); r = maxOf(rf.width(), rf.height()) / 2
+        } else if (top != null && !top.isEmpty) {
+            cx = top.exactCenterX(); cy = top.exactCenterY(); r = minOf(top.width(), top.height()) / 2f
+        } else {
+            val d = resources.displayMetrics.density
+            cx = w / 2f; cy = 14 * d; r = 10 * d; detected = false
+        }
+        if (!s.autoCalibrate && s.manualRadius > 0) {
+            cx = s.manualCenterX.toFloat(); cy = s.manualCenterY.toFloat(); r = s.manualRadius.toFloat()
+        }
+        return CutoutGeometry(cx + s.offsetX, cy + s.offsetY, r, w, h, detected)
+    }
+
+    fun detectedGeometry(): CutoutGeometry = geometry(IslandSettings())
+
+    private fun applySettings(s: IslandSettings) {
+        val v = view ?: return
+        v.geometry = geometry(s)
+        v.config = runtime.renderConfig(s)
+        v.doubleTapEnabled = s.gesture(Gesture.DOUBLE_TAP) != dev.island.model.GestureAction.NONE
+    }
+
+    override fun onWindow(screenRect: Rect, touchable: Boolean) {
+        val v = view ?: return
+        if (lp.x == screenRect.left && lp.y == screenRect.top && lp.width == screenRect.width() && lp.height == screenRect.height() &&
+            ((lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) == 0) == touchable) return
+        lp.x = screenRect.left; lp.y = screenRect.top
+        lp.width = screenRect.width().coerceAtLeast(1); lp.height = screenRect.height().coerceAtLeast(1)
+        lp.flags = if (touchable) lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        else lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        runCatching { wm.updateViewLayout(v, lp) }
+    }
+
+    private fun render(s: IslandUiState) {
+        view?.render(s)
+        val p = s.primary
+        if (p?.id != lastPrimary && p != null && runtime.settings.value.haptics) {
+            when (p.type) {
+                ActivityType.INCOMING_CALL -> haptic(VibrationEffect.Composition.PRIMITIVE_THUD)
+                ActivityType.NOTIFICATION, ActivityType.TIMER_DONE, ActivityType.CHARGING -> if (!p.persistent) haptic(VibrationEffect.Composition.PRIMITIVE_TICK)
+                else -> {}
+            }
+        }
+        lastPrimary = p?.id
+    }
+
+    // ---------------- gestures ----------------
+
+    override fun onGesture(gesture: Gesture, target: IslandActivity?, zone: String?) {
+        if (zone != "outside") Log.i(TAG, "gesture $gesture ${target?.type} $zone")
+        if (runtime.settings.value.haptics && zone != "outside") {
+            haptic(if (gesture == Gesture.LONG_PRESS) VibrationEffect.Composition.PRIMITIVE_CLICK else VibrationEffect.Composition.PRIMITIVE_TICK)
+        }
+        when (val fx = runtime.onGesture(gesture, target, zone)) {
+            is HostEffect.Launch -> send(fx.intent)
+            is HostEffect.LaunchApp -> packageManager.getLaunchIntentForPackage(fx.packageName)?.let {
+                runCatching { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+            is HostEffect.Reply -> runCatching {
+                startActivity(ReplyActivity.intent(this, fx.activityId, fx.actionId, fx.label).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            HostEffect.OpenTroubleshooting -> runCatching {
+                startActivity(MainActivity.intent(this, MainActivity.ROUTE_TROUBLESHOOTING).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            HostEffect.InCallScreen -> telecom.showInCallScreen()
+            null -> {}
+        }
+    }
+
+    /** Fires a PendingIntent from the island; the user's tap is what allows it to open a screen. */
+    private fun send(pi: PendingIntent) {
+        val opts = ActivityOptions.makeBasic().apply {
+            if (Build.VERSION.SDK_INT >= 36) {
+                setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS)
+            } else {
+                @Suppress("DEPRECATION")
+                setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            }
+        }.toBundle()
+        runCatching { pi.send(this, 0, null, null, null, null, opts) }
+    }
+
+    private fun haptic(primitive: Int) {
+        val v = getSystemService(Vibrator::class.java) ?: return
+        if (!v.areAllPrimitivesSupported(primitive)) return
+        runCatching { v.vibrate(VibrationEffect.startComposition().addPrimitive(primitive, 0.7f).compose()) }
+    }
+
+    // ---------------- system UI state ----------------
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val l = isLandscape()
+        val e = runtime.environment()
+        if (l != e.landscape) runtime.setEnvironment(e.copy(landscape = l))
+        applySettings(runtime.settings.value)
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            event.packageName?.toString()?.let { if (it != packageName) foregroundPkg = it }
+        }
+        val ws = runCatching { windows }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return
+        val r = Rect()
+        var bar = false
+        var shade = false
+        var secure = false
+        val dm = resources.displayMetrics
+        val sw = minOf(dm.widthPixels, dm.heightPixels)
+        val sh = maxOf(dm.widthPixels, dm.heightPixels)
+        for (w in ws) {
+            if (w.type == AccessibilityWindowInfo.TYPE_SYSTEM) {
+                w.getBoundsInScreen(r)
+                val title = w.title?.toString().orEmpty()
+                if (SECURE_TITLES.any { title.contains(it, ignoreCase = true) }) secure = true
+                if (r.top > 0 || r.width() < sw / 2) continue
+                if (r.height() in 1..400) bar = true
+                if (r.height() > sh / 2) shade = true
+            }
+        }
+        val fg = ws.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive }
+        val fgPkg = runCatching { fg?.root?.packageName?.toString() }.getOrNull() ?: foregroundPkg
+        if (fgPkg != null && SECURE_PACKAGES.contains(fgPkg)) secure = true
+        val e = runtime.environment()
+        val landscape = isLandscape()
+        // Broadcasts can be missed while the process starts, so re-read lock state on every window change.
+        val locked = keyguard().isKeyguardLocked
+        val next = e.copy(statusBarVisible = bar, shadeOpen = shade, secureScreen = secure, landscape = landscape, locked = locked)
+        if (next != e) runtime.setEnvironment(next)
+    }
+
+    override fun onInterrupt() {}
+
+    override fun onDestroy() {
+        instance = null
+        scope?.cancel()
+        main.removeCallbacksAndMessages(null)
+        runCatching { unregisterReceiver(receiver) }
+        view?.let { runCatching { wm.removeView(it) } }
+        view = null
+        runtime.stop()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "Island"
+        @Volatile var instance: IslandAccessibilityService? = null
+            private set
+
+        /** Screens where nothing may be drawn over system security UI. */
+        val SECURE_PACKAGES = setOf(
+            "com.android.permissioncontroller", "com.google.android.permissioncontroller",
+            "com.android.packageinstaller", "com.google.android.packageinstaller",
+            "com.android.credentialmanager", "com.google.android.gms.auth",
+        )
+        val SECURE_TITLES = listOf("BiometricPrompt", "Bouncer", "Biometric")
+    }
+}
+

@@ -45,6 +45,7 @@ class TimerProvider @Inject constructor(
     private var sink: ActivitySink? = null
     private var scope: CoroutineScope? = null
     private val ringingShown = HashSet<Long>()
+    private val timeFormat = android.text.format.DateFormat.getTimeFormat(context)
 
     override fun start(sink: ActivitySink) {
         this.sink = sink
@@ -69,19 +70,23 @@ class TimerProvider @Inject constructor(
         val list = ArrayList<IslandActivity>()
         for (t in timers) {
             when (t.state) {
-                TimerState.RUNNING, TimerState.PAUSED -> list += IslandActivity(
+                TimerState.RUNNING, TimerState.PAUSED -> list += run {
+                    // After "+1 min" the time left can exceed the original duration; keep the progress bar meaningful.
+                    val total = maxOf(t.durationMs, TimerMath.remaining(t, now))
+                    IslandActivity(
                     id = "$id:t:${t.id}", type = ActivityType.TIMER, priority = PriorityClass.TIMER_COMPLETION, persistent = true,
-                    title = t.label, subtitle = if (t.state == TimerState.PAUSED) "Paused" else "Timer", appName = "Island timer",
+                    title = t.label, subtitle = if (t.state == TimerState.PAUSED) "Paused" else "Ends at " + timeFormat.format(java.util.Date(t.endAtWall)), appName = "Island timer",
                     glyph = Glyph.TIMER, accent = IslandActivity.ORANGE,
-                    chrono = if (t.state == TimerState.RUNNING) Chrono(zeroAtElapsed = t.endAtElapsed, countDown = true, totalMs = t.durationMs)
-                    else Chrono(frozenMs = t.remainingMs, countDown = true, totalMs = t.durationMs),
+                    chrono = if (t.state == TimerState.RUNNING) Chrono(zeroAtElapsed = t.endAtElapsed, countDown = true, totalMs = total)
+                    else Chrono(frozenMs = t.remainingMs, countDown = true, totalMs = total),
                     actions = listOf(
                         if (t.state == TimerState.RUNNING) ActivityAction("pause", "Pause", ActionStyle.PRIMARY) else ActivityAction("resume", "Resume", ActionStyle.PRIMARY),
                         ActivityAction("add", "+1 min"),
                         ActivityAction("cancel", "Cancel"),
                     ),
                     origin = IslandActivity.Origin.NATIVE,
-                )
+                    )
+                }
                 TimerState.RINGING -> {
                     val done = IslandActivity(
                         id = "$id:done:${t.id}", type = ActivityType.TIMER_DONE, priority = PriorityClass.TIMER_COMPLETION, persistent = false,

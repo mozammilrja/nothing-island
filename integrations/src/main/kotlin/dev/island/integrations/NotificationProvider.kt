@@ -112,7 +112,8 @@ class NotificationProvider @Inject constructor(
     // ---------------- classification ----------------
 
     private fun handle(sbn: StatusBarNotification, ranking: Ranking?, initial: Boolean) {
-        if (sbn.packageName == context.packageName) return
+        // Own notifications (timer alarms) are shown natively; only the user-triggered test alert goes through.
+        if (sbn.packageName == context.packageName && sbn.notification.channelId != TEST_CHANNEL) return
         val n = sbn.notification
         val ex = n.extras
         if (ex.containsKey(Notification.EXTRA_MEDIA_SESSION)) return // handled by MediaProvider
@@ -378,6 +379,7 @@ class NotificationProvider @Inject constructor(
     override fun openIntent(activityId: String): PendingIntent? = records[activityId.removePrefix("$id:")]?.content
 
     companion object {
+        const val TEST_CHANNEL = "test"
         private const val FLAG_PROMOTED_ONGOING = 0x00040000
         private const val EXTRA_METRICS = "android.metrics"
         private const val EXTRA_REQUEST_PROMOTED = "android.requestPromotedOngoing"

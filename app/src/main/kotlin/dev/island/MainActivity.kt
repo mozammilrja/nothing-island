@@ -1,0 +1,119 @@
+package dev.island
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.hardware.biometrics.BiometricManager.Authenticators
+import android.hardware.biometrics.BiometricPrompt
+import android.os.Bundle
+import android.os.CancellationSignal
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dagger.hilt.android.AndroidEntryPoint
+import dev.island.designsystem.IslandTheme
+import dev.island.designsystem.PillButton
+import dev.island.model.ThemeMode
+import dev.island.ui.IslandNavHost
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+    private val vm: AppViewModel by viewModels()
+    private val unlocked = mutableStateOf(false)
+    private var prompting = false
+    private val startRoute = mutableStateOf<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen()
+        super.onCreate(savedInstanceState)
+        splash.setKeepOnScreenCondition { vm.settings.value == null }
+        enableEdgeToEdge()
+        startRoute.value = intent.getStringExtra(EXTRA_ROUTE)
+        setContent {
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            val s = settings ?: return@setContent
+            val dark = when (s.themeMode) { ThemeMode.SYSTEM -> null; ThemeMode.DARK -> true; ThemeMode.LIGHT -> false }
+            IslandTheme(dark = dark, largeText = s.largeText) {
+                val isUnlocked by unlocked
+                Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+                    if (s.appLock && !isUnlocked) LockedScreen { authenticate() }
+                    else IslandNavHost(vm, onboarded = s.onboardingDone, deepLink = startRoute.value) { startRoute.value = null }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        startRoute.value = intent.getStringExtra(EXTRA_ROUTE)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.refreshStatus()
+        if (vm.settings.value?.appLock == true && !unlocked.value) authenticate()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) unlocked.value = false
+    }
+
+    /** System biometric / device-credential prompt; the app never draws its own security UI. */
+    private fun authenticate() {
+        if (prompting) return
+        prompting = true
+        val prompt = BiometricPrompt.Builder(this)
+            .setTitle("Unlock Nothing Island")
+            .setAllowedAuthenticators(Authenticators.BIOMETRIC_WEAK or Authenticators.DEVICE_CREDENTIAL)
+            .build()
+        prompt.authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                prompting = false
+                unlocked.value = true
+                vm.runtime.showAuthenticated()
+            }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) { prompting = false }
+        })
+    }
+
+    companion object {
+        const val EXTRA_ROUTE = "route"
+        const val ROUTE_TIMER = "timer"
+        const val ROUTE_TROUBLESHOOTING = "troubleshooting"
+
+        fun intent(c: Context, route: String) = Intent(c, MainActivity::class.java)
+            .putExtra(EXTRA_ROUTE, route).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+        fun pendingIntent(c: Context, route: String): PendingIntent = PendingIntent.getActivity(
+            c, route.hashCode(), intent(c, route), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+}
+
+@Composable
+private fun LockedScreen(onUnlock: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Text("LOCKED", style = MaterialTheme.typography.displayLarge)
+            PillButton("Unlock", primary = true, onClick = onUnlock)
+        }
+    }
+}

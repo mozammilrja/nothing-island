@@ -58,6 +58,11 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     var listener: Listener? = null
     var doubleTapEnabled = false
 
+    /** True when hosted in a screen-sized overlay (coordinates are screen pixels); false when embedded in a layout. */
+    var screenSpace = true
+    private fun ex(e: MotionEvent) = if (screenSpace) e.rawX else e.x
+    private fun ey(e: MotionEvent) = if (screenSpace) e.rawY else e.y
+
     var geometry: CutoutGeometry = CutoutGeometry(0f, 0f, 0f, 0, 0, false)
         set(value) { if (field != value) { field = value; snapToTarget() } }
 
@@ -253,7 +258,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     // ---------------- drawing ----------------
 
     override fun onDraw(canvas: Canvas) {
-        getLocationOnScreen(loc)
+        if (screenSpace) getLocationOnScreen(loc) else { loc[0] = 0; loc[1] = 0 }
         canvas.save()
         canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
         zones.clear()
@@ -745,19 +750,19 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         when (e.actionMasked) {
             MotionEvent.ACTION_OUTSIDE -> listener?.onGesture(Gesture.SWIPE_UP, null, "outside")
             MotionEvent.ACTION_DOWN -> {
-                downX = e.rawX; downY = e.rawY; longFired = false
-                downZone = zoneAt(e.rawX, e.rawY)
+                downX = ex(e); downY = ey(e); longFired = false
+                downZone = zoneAt(ex(e), ey(e))
                 animatePress(if (state.expanded) 0.985f else 0.94f)
                 postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
             }
-            MotionEvent.ACTION_MOVE -> if (hypot(e.rawX - downX, e.rawY - downY) > slop) removeCallbacks(longPress)
+            MotionEvent.ACTION_MOVE -> if (hypot(ex(e) - downX, ey(e) - downY) > slop) removeCallbacks(longPress)
             MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); animatePress(1f) }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(longPress)
                 animatePress(1f)
                 if (longFired) return true
-                val dx = e.rawX - downX
-                val dy = e.rawY - downY
+                val dx = ex(e) - downX
+                val dy = ey(e) - downY
                 val swipe = dp(22f)
                 when {
                     abs(dx) > swipe && abs(dx) > abs(dy) -> emit(if (dx < 0) Gesture.SWIPE_LEFT else Gesture.SWIPE_RIGHT, downZone)
@@ -765,7 +770,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
                     hypot(dx, dy) < slop * 2 -> {
                         val z = downZone
                         if (z?.id == "seek") {
-                            val f = ((e.rawX - z.rect.left) / z.rect.width()).coerceIn(0f, 1f)
+                            val f = ((ex(e) - z.rect.left) / z.rect.width()).coerceIn(0f, 1f)
                             listener?.onGesture(Gesture.TAP, z.target, "seek:$f")
                             return true
                         }
