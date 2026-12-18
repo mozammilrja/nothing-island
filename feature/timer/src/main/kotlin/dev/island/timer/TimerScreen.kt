@@ -1,6 +1,15 @@
 package dev.island.timer
 
 import android.os.SystemClock
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.core.content.res.ResourcesCompat
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import android.graphics.Paint
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -193,7 +202,7 @@ private fun ActiveTimer(t: TimerEntity, clock: () -> Long, vm: TimerViewModel) {
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
-                DotRing(progress = if (ringing) 1f else left.toFloat() / total, color = if (ringing) IslandColors.Red else Accent, modifier = Modifier.size(132.dp))
+                DotRing(progress = { if (ringing) 1f else left.toFloat() / total }, color = if (ringing) IslandColors.Red else Accent, modifier = Modifier.size(132.dp))
                 Text(
                     if (ringing) "0:00" else formatDuration(left, roundUp = true),
                     fontFamily = DotMatrix, fontSize = if (left >= 3_600_000) 20.sp else 26.sp,
@@ -269,22 +278,26 @@ private fun androidx.compose.foundation.lazy.LazyListScope.stopwatchTab(sw: Stop
 @Composable
 private fun StopwatchDial(sw: StopwatchEntity?, laps: List<LapEntity>, clock: () -> Long, vm: TimerViewModel) {
     val s = sw ?: StopwatchEntity()
-    val ms = TimerMath.stopwatchElapsed(s, clock())
+    // The clock is read only inside draw lambdas below, so a tick redraws the dial without recomposing the card.
+    val elapsed = { TimerMath.stopwatchElapsed(s, clock()) }
     Card {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth(0.82f).aspectRatio(1f), contentAlignment = Alignment.Center) {
                 // One dot per second around the dial; the current second is lit.
-                DotRing(progress = (ms % 60_000) / 60_000f, color = Accent, modifier = Modifier.fillMaxWidth().aspectRatio(1f), head = s.running)
+                DotRing(progress = { (elapsed() % 60_000) / 60_000f }, color = Accent, modifier = Modifier.fillMaxWidth().aspectRatio(1f), head = s.running)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(formatStopwatch(ms).substringBeforeLast('.'), fontFamily = DotMatrix, fontSize = 52.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Text("." + formatStopwatch(ms).substringAfterLast('.'), fontFamily = DotMatrix, fontSize = 28.sp, color = Accent)
+                    CanvasDigits(
+                        elapsed, MaterialTheme.colorScheme.onSurface, Accent,
+                        // Read when the state changes (start, pause), not on every tick.
+                        description = if (s.running) "Stopwatch running" else "Stopwatch " + formatStopwatch(s.accumulatedMs),
+                    )
                     if (laps.isNotEmpty()) Text("Lap ${laps.size + 1}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (s.running) TextRound("Lap", "Lap", 64.dp) { vm.swLap() }
-                else TextRound("Reset", "Reset", 64.dp, enabled = ms > 0 || laps.isNotEmpty()) { vm.swReset() }
+                else TextRound("Reset", "Reset", 64.dp, enabled = s.running || s.accumulatedMs > 0 || laps.isNotEmpty()) { vm.swReset() }
                 RoundButton(if (s.running) Icons.Default.Pause else Icons.Default.PlayArrow, if (s.running) "Pause" else "Start", filled = true, size = 76.dp) { vm.swToggle() }
             }
         }
@@ -372,18 +385,48 @@ private fun SmallIcon(icon: ImageVector, desc: String, onClick: () -> Unit) {
 
 /** Nothing-style ring of 60 dots; [progress] of them are lit in [color], with an optional bright head dot. */
 @Composable
-private fun DotRing(progress: Float, color: Color, modifier: Modifier, head: Boolean = false) {
+private fun DotRing(progress: () -> Float, color: Color, modifier: Modifier, head: Boolean = false) {
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
     Canvas(modifier) {
         val n = 60
         val r = size.minDimension / 2 - 6.dp.toPx()
         val dot = 2.6.dp.toPx()
-        val lit = (progress.coerceIn(0f, 1f) * n).toInt()
+        val lit = (progress().coerceIn(0f, 1f) * n).toInt()
         for (i in 0 until n) {
             val a = -PI / 2 + 2 * PI * i / n
             val p = Offset(center.x + r * cos(a).toFloat(), center.y + r * sin(a).toFloat())
             val isHead = head && i == lit % n
             drawCircle(if (i < lit || isHead) color else dim, if (isHead) dot * 1.7f else dot, p)
+        }
+    }
+}
+
+/**
+ * Stopwatch digits drawn with a platform Paint: the dot-matrix face is configured once and each tick only redraws,
+ * instead of recomposing and re-measuring two Compose Text nodes 20 times a second.
+ */
+@Composable
+private fun CanvasDigits(elapsed: () -> Long, main: Color, accent: Color, description: String) {
+    val ctx = LocalContext.current
+    val density = LocalDensity.current
+    val paint = remember(ctx) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = ResourcesCompat.getFont(ctx, dev.island.designsystem.R.font.doto)
+            fontVariationSettings = "'wght' 700, 'ROND' 100"
+            textAlign = Paint.Align.CENTER
+        }
+    }
+    val big = with(density) { 52.sp.toPx() }
+    val small = with(density) { 28.sp.toPx() }
+    val height = with(density) { (big * 1.15f + small * 1.2f).toDp() }
+    Canvas(Modifier.width(240.dp).height(height).semantics { contentDescription = description }) {
+        val text = formatStopwatch(elapsed())
+        val x = size.width / 2
+        drawIntoCanvas { c ->
+            paint.textSize = big; paint.color = main.toArgb()
+            c.nativeCanvas.drawText(text.substringBeforeLast('.'), x, big * 0.95f, paint)
+            paint.textSize = small; paint.color = accent.toArgb()
+            c.nativeCanvas.drawText("." + text.substringAfterLast('.'), x, big * 1.15f + small * 0.95f, paint)
         }
     }
 }
