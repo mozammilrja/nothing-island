@@ -53,7 +53,24 @@ class MainActivity : Activity() {
             )
         }
         button("Test: charging") { IslandService.instance?.testCharging() }
+        button("Test: two activities (bubble)") {
+            val demo = LiveInfo(
+                key = "demo", pkg = packageName, kind = LiveKind.LIVE, appName = "Island",
+                icon = applicationInfo.loadIcon(packageManager), title = "Order on the way",
+                text = "Arriving in 12 min", chronoZero = null, countDown = false, frozenMs = null,
+                progress = 0.6f, shortText = "12 min", actions = emptyList(), intent = null,
+                answer = null, decline = null, hangUp = null,
+            )
+            IslandHub.putLive(demo)
+            window.decorView.postDelayed({ IslandHub.removeLive("demo") }, 20_000)
+            moveTaskToBack(true)
+        }
+        button("Test: silent mode") { IslandService.instance?.testRinger() }
+        button("Test: low battery") { IslandService.instance?.testLowBattery() }
         setContentView(root)
+        if (checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 1)
+        }
     }
 
     override fun onResume() {
