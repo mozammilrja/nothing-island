@@ -80,7 +80,7 @@ class SystemEventsProvider @Inject constructor(
                     onInterruptionFilter?.invoke(f)
                     if (on(SystemActivity.DND)) {
                         val dnd = f != NotificationManager.INTERRUPTION_FILTER_ALL
-                        post("dnd", if (dnd) "Do Not Disturb" else "Do Not Disturb off", Glyph.MOON,
+                        post("dnd", "Do Not Disturb", Glyph.MOON,
                             if (dnd) 0xFF8E7CFF else IslandActivity.WHITE, if (dnd) "On" else "Off")
                     }
                 }

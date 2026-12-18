@@ -316,7 +316,7 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
             }
             for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
         }
-        val margin = 6 * resources.displayMetrics.density
+        val margin = 8 * resources.displayMetrics.density
         val half = minOf(cx - left, right - cx) - margin
         val limit = if (half > 0 && (left > 0f || right < Float.MAX_VALUE)) half else Float.MAX_VALUE
         val leftLimit = if (left > 0f) cx - left - margin else limit

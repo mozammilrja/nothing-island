@@ -50,12 +50,12 @@ Statuses:
 | Downloads / uploads with progress | Partial (Android) | From progress notifications |
 | Calendar meetings | Needs device check | READ_CALENDAR |
 | Custom countdowns | Needs device check | CRUD screen built |
-| Charging, unplugged, full, low battery | Needs device check | Charging verified in the previous build; preview button available |
+| Charging, unplugged, full, low battery | Verified (charging, low) | Simulated with `dumpsys battery` on the Phone (2a): low-battery and charging pills shown; full not captured because a battery-saver alert took its place |
 | Charging power in watts | Partial (Android) | Only when the device reports current and voltage; never estimated |
 | Charging time remaining | Restricted | Not exposed reliably; not shown |
 | Bluetooth audio connect / disconnect | Needs device check | |
 | Bluetooth battery level | Partial (Android) | Only when the headset reports it |
-| Ringer / silent | Needs device check | Verified in the previous build |
+| Ringer / silent | Verified | Silent and Vibrate pills seen on the Phone (2a) |
 | DND on/off, flashlight, battery saver | Needs device check | |
 | Microphone in use | Partial (Android) | Shows that some app records, not which |
 | Screen recording | Restricted | Android 15+ only reports recording of this app |

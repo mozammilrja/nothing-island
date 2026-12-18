@@ -54,8 +54,8 @@ class BatteryProvider @Inject constructor(
                 )
                 PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> if (SystemActivity.BATTERY_SAVER in settings.systemActivities) {
                     val on = context.getSystemService(PowerManager::class.java).isPowerSaveMode
-                    post("saver", ActivityType.SYSTEM, if (on) "Battery saver on" else "Battery saver off", pct(),
-                        if (on) IslandActivity.YELLOW else IslandActivity.WHITE, Glyph.LEAF, 2_200, showPct = false)
+                    post("saver", ActivityType.SYSTEM, "Battery saver", pct(),
+                        if (on) IslandActivity.YELLOW else IslandActivity.WHITE, Glyph.LEAF, 2_200, showPct = false, status = if (on) "On" else "Off")
                 }
             }
         }
@@ -136,11 +136,11 @@ class BatteryProvider @Inject constructor(
         return w.takeIf { it in 0.1f..250f }
     }
 
-    private fun post(kind: String, type: ActivityType, title: String, pct: Int, accent: Long, glyph: Glyph, timeout: Long, showPct: Boolean = true) {
+    private fun post(kind: String, type: ActivityType, title: String, pct: Int, accent: Long, glyph: Glyph, timeout: Long, showPct: Boolean = true, status: String? = null) {
         sink?.post(
             IslandActivity(
                 id = "$id:$kind", type = type, priority = PriorityClass.CHARGING, persistent = false,
-                title = title, trailing = if (showPct) "$pct%" else null, progress = if (showPct) pct / 100f else null,
+                title = title, trailing = status ?: if (showPct) "$pct%" else null, progress = if (showPct) pct / 100f else null,
                 glyph = glyph, accent = accent, timeoutMs = timeout, origin = IslandActivity.Origin.SYSTEM,
             )
         )
