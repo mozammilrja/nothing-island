@@ -1,5 +1,7 @@
 package dev.island.designsystem
 
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.animateFloatAsState
@@ -338,4 +340,44 @@ fun NothingNavigationBar(tabs: List<NavTab>, selected: String?, onSelect: (Strin
             )
         }
     }
+}
+
+/** Pill-shaped segmented control (one choice of a few), shared by the timer tabs and list modes. */
+@Composable
+fun SegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceContainer).padding(4.dp),
+    ) {
+        options.forEachIndexed { i, o ->
+            val on = i == selected
+            val bg by androidx.compose.animation.animateColorAsState(if (on) MaterialTheme.colorScheme.onBackground else Color.Transparent, label = "segment")
+            Box(
+                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(50)).background(bg)
+                    .selectable(selected = on, role = Role.Tab) { onSelect(i) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(o.uppercase(), style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                    color = if (on) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Rounded search box used above long lists. */
+@Composable
+fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+    androidx.compose.material3.TextField(
+        value = value, onValueChange = onChange, singleLine = true,
+        modifier = modifier.fillMaxWidth(),
+        placeholder = { Text(placeholder) },
+        leadingIcon = { Icon(androidx.compose.material.icons.Icons.Default.Search, contentDescription = null) },
+        trailingIcon = if (value.isNotEmpty()) { { IconButton(onClick = { onChange("") }) { Icon(androidx.compose.material.icons.Icons.Default.Close, contentDescription = "Clear search") } } } else null,
+        shape = RoundedCornerShape(50),
+        colors = androidx.compose.material3.TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+        ),
+    )
 }

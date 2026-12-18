@@ -1,6 +1,12 @@
 package dev.island.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import dev.island.designsystem.SearchField
+import dev.island.designsystem.SegmentedControl
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,36 +59,79 @@ fun AppsScreen(vm: AppViewModel, back: () -> Unit) {
     val rules by vm.rules.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { vm.loadApps() }
-    val allow = s.appFilterMode == AppFilterMode.ALLOWLIST
+    val mode = s.appFilterMode
+    val allow = mode == AppFilterMode.ALLOWLIST
+    val byPkg = rules.associateBy { it.packageName }
+    fun picked(pkg: String) = if (allow) byPkg[pkg]?.allowed == true else byPkg[pkg]?.blocked == true
     IslandScreen("Apps", back) {
-        section(
-            if (allow) "Allowed apps" else "Blocked apps",
-            when (s.appFilterMode) {
-                AppFilterMode.ALL -> "Filtering is off; every app is shown. Pick a mode in Notifications to use this list."
-                AppFilterMode.ALLOWLIST -> "Only checked apps appear in the island."
-                AppFilterMode.BLOCKLIST -> "Checked apps never appear in the island."
-            },
-        )
-        item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search") }, singleLine = true) }
-        val list = apps
-        if (list == null) item { RowCard { Text("Loading apps…") } }
-        else {
-            val byPkg = rules.associateBy { it.packageName }
-            items(list.filter { query.isBlank() || it.label.contains(query, true) }, key = { it.packageName }) { app ->
-                val r = byPkg[app.packageName]
-                val checked = if (allow) r?.allowed == true else r?.blocked == true
-                RowCard(onClick = { if (allow) vm.setRule(app.packageName, allowed = !checked) else vm.setRule(app.packageName, blocked = !checked) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(app.label)
-                            Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Checkbox(checked, onCheckedChange = null)
-                    }
-                }
+        item(key = "mode") {
+            Column(Modifier.padding(top = 8.dp)) {
+                SegmentedControl(
+                    listOf("All apps", "Allow list", "Block list"),
+                    selected = when (mode) { AppFilterMode.ALL -> 0; AppFilterMode.ALLOWLIST -> 1; AppFilterMode.BLOCKLIST -> 2 },
+                    onSelect = { i -> vm.update { it.copy(appFilterMode = listOf(AppFilterMode.ALL, AppFilterMode.ALLOWLIST, AppFilterMode.BLOCKLIST)[i]) } },
+                )
+                Text(
+                    when (mode) {
+                        AppFilterMode.ALL -> "Every app can appear in the island. Choose Allow list or Block list to pick apps."
+                        AppFilterMode.ALLOWLIST -> "Only the apps you switch on appear in the island."
+                        AppFilterMode.BLOCKLIST -> "Apps you switch on never appear in the island."
+                    },
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 8.dp),
+                )
             }
         }
+        if (mode == AppFilterMode.ALL) return@IslandScreen
+        item(key = "search") { SearchField(query, { query = it }, "Search apps") }
+        val list = apps
+        if (list == null) { item(key = "loading") { RowCard { Text("Loading apps…") } }; return@IslandScreen }
+        val shown = list.filter { query.isBlank() || it.label.contains(query, true) }
+        val (on, off) = shown.partition { picked(it.packageName) }
+        val verb = if (allow) "Allowed" else "Blocked"
+        section("$verb · ${on.size}")
+        if (on.isEmpty()) item(key = "none") {
+            RowCard { Text(if (allow) "No apps allowed yet. Nothing will appear until you switch some on." else "No apps blocked.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        items(on, key = { "on-" + it.packageName }) { app -> AppRuleRow(vm, app, true, allow) }
+        section("All apps")
+        items(off, key = { "off-" + it.packageName }) { app -> AppRuleRow(vm, app, false, allow) }
     }
+}
+
+@Composable
+private fun AppRuleRow(vm: AppViewModel, app: dev.island.InstalledApp, checked: Boolean, allow: Boolean) {
+    val toggle = { if (allow) vm.setRule(app.packageName, allowed = !checked) else vm.setRule(app.packageName, blocked = !checked) }
+    RowCard(onClick = { toggle() }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            AppIcon(app.packageName, Modifier.size(36.dp))
+            Text(app.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Switch(checked, onCheckedChange = { toggle() })
+        }
+    }
+}
+
+/** The app's launcher icon, loaded off the main thread. */
+@Composable
+private fun AppIcon(pkg: String, modifier: Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val bmp by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, pkg) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val px = (36 * ctx.resources.displayMetrics.density).toInt()
+                ctx.packageManager.getApplicationIcon(pkg).let { d ->
+                    android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+                        val c = android.graphics.Canvas(b); d.setBounds(0, 0, px, px); d.draw(c)
+                    }
+                }.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    val b = bmp
+    if (b != null) androidx.compose.foundation.Image(b, contentDescription = null, modifier = modifier)
+    else androidx.compose.foundation.layout.Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant, androidx.compose.foundation.shape.CircleShape))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
