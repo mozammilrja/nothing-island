@@ -38,4 +38,13 @@ class SettingsTest {
         org.junit.Assert.assertTrue(IslandSettings.importBackup("{\"themeMode\":\"DARK\"}").isFailure)
         org.junit.Assert.assertTrue(IslandSettings.importBackup("not json").isFailure)
     }
+
+    @org.junit.Test
+    fun oldSettingsLoseLockActivityOnce() {
+        val old = IslandSettings.decode("{\"systemActivities\":[\"RINGER\",\"LOCK\"]}")
+        org.junit.Assert.assertFalse(SystemActivity.LOCK in old.systemActivities)
+        // Turned back on by the user afterwards: stays on.
+        val again = IslandSettings.decode(IslandSettings.encode(old.copy(systemActivities = old.systemActivities + SystemActivity.LOCK)))
+        org.junit.Assert.assertTrue(SystemActivity.LOCK in again.systemActivities)
+    }
 }

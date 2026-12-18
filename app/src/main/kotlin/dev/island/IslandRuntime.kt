@@ -195,6 +195,7 @@ class IslandRuntime @Inject constructor(
                 ThemeResolver.Card.HIGH_CONTRAST -> IslandPalette.HighContrast
             },
             dotDigits = s.dotMatrixDigits,
+            showLock = dev.island.model.SystemActivity.LOCK in s.systemActivities,
             reducedMotion = s.reducedMotion || !ValueAnimator.areAnimatorsEnabled(),
             bounciness = if (saver) 0f else s.bounciness,
             speed = s.animationSpeed,

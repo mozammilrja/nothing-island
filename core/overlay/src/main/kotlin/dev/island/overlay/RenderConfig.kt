@@ -24,6 +24,8 @@ data class RenderConfig(
     val showActions: Boolean = true,
     /** 0 = display refresh rate. */
     val maxFps: Int = 0,
+    /** Padlock on the idle pill while the phone is locked. */
+    val showLock: Boolean = false,
     /** Colours for expanded cards. The compact island and bubble always use [IslandPalette.Black]. */
     val expandedPalette: IslandPalette = IslandPalette.Black,
 )

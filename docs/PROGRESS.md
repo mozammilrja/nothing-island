@@ -47,6 +47,12 @@
   (Phone (2a): 18–107 px, camera centre 62 px). The island stays above the shade by default (like iPhone); hiding
   is a setting. Both checked on the phone.
 
+- Feedback: the island appeared late after turning the screen on, and the lock/unlock text was unwanted.
+  Cause: the lock screen draws its status bar inside its full-height window, so the island treated it like a
+  fullscreen app and hid until unlock. Now it shows about 70 ms after wake (measured from the wake key in logcat),
+  appears at full size instead of growing from a dot, and screen-on is read from the display state.
+  "Lock & unlock" (padlock and "Unlocked" text) is off by default and switched off once for existing installs.
+
 ## Next
 - Try Settings → Backup & restore export and import on the phone; start a Google Maps route and confirm the island shows it.
 - Connect the phone and run `IslandGalleryTest`, then review the PNGs; re-measure stopwatch-screen CPU.

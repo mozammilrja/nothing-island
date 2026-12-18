@@ -77,6 +77,22 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         }
     }
 
+    /**
+     * The display turning on is seen here right away; the SCREEN_ON broadcast can arrive noticeably later.
+     * The broadcast stays registered as a fallback.
+     */
+    private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+        override fun onDisplayChanged(id: Int) {
+            if (id != android.view.Display.DEFAULT_DISPLAY) return
+            val on = getSystemService(android.hardware.display.DisplayManager::class.java)
+                .getDisplay(id)?.state == android.view.Display.STATE_ON
+            val e = runtime.environment()
+            if (on && !e.screenOn) runtime.setEnvironment(e.copy(screenOn = true, locked = keyguard().isKeyguardLocked))
+        }
+    }
+
     override fun onServiceConnected() {
         instance = this
         wm = getSystemService(WindowManager::class.java)
@@ -93,6 +109,7 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT)
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }, RECEIVER_NOT_EXPORTED)
+        getSystemService(android.hardware.display.DisplayManager::class.java).registerDisplayListener(displayListener, main)
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         scope = s
         s.launch { runtime.state.collect { render(it) } }
@@ -280,6 +297,9 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
                 if (r.height() > sh / 2) shade = true
             }
         }
+        // The lock screen and the pulled-down shade are one full-height system window that draws its own status
+        // bar row, so the status bar counts as visible (otherwise the island hid on the lock screen until unlock).
+        if (shade) bar = true
         val fg = ws.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive }
         val fgPkg = runCatching { fg?.root?.packageName?.toString() }.getOrNull() ?: foregroundPkg
         if (fgPkg != null && SECURE_PACKAGES.contains(fgPkg)) secure = true
@@ -334,6 +354,7 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
             ValueAnimator.unregisterDurationScaleChangeListener(it)
         }
         instance = null
+        runCatching { getSystemService(android.hardware.display.DisplayManager::class.java).unregisterDisplayListener(displayListener) }
         scope?.cancel()
         main.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(receiver) }

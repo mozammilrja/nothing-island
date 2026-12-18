@@ -33,6 +33,7 @@ import dev.island.model.ActivityAction
 import dev.island.model.ActivityType
 import dev.island.model.Gesture
 import dev.island.model.Glyph
+import dev.island.model.HideReason
 import dev.island.model.IslandActivity
 import dev.island.model.IslandMode
 import dev.island.model.IslandUiState
@@ -169,6 +170,11 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
 
     fun render(next: IslandUiState) {
         val old = state
+        // Coming back from a dark screen: appear at full size at once; growing from a dot would only look slow.
+        if (old.mode == IslandMode.HIDDEN && old.hideReason == HideReason.SCREEN_OFF && next.mode != IslandMode.HIDDEN) {
+            show(next)
+            return
+        }
         state = next
         contentDescription = describe(next)
         if (!sameContent(old, next)) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
@@ -395,7 +401,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private fun drawState(c: Canvas, s: IslandUiState, a: Int, active: Boolean) {
         val p = s.primary
         when (s.mode) {
-            IslandMode.IDLE -> if (s.locked) glyphs.draw(c, Glyph.LOCK, cur.left + dp(22f), cy, dp(15f), ink, a)
+            IslandMode.IDLE -> if (s.locked && config.showLock) glyphs.draw(c, Glyph.LOCK, cur.left + dp(22f), cy, dp(15f), ink, a)
             IslandMode.ERROR -> {
                 glyphs.draw(c, Glyph.ERROR, cur.left + dp(22f), cy, dp(16f), alertColor, a)
                 if (active) zones.add(Zone(RectF(cur), "error", null))

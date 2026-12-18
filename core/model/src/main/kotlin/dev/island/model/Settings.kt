@@ -130,7 +130,12 @@ data class IslandSettings(
     val navigationEnabled: Boolean = true,
     // Live activities & system activities
     val liveSources: Set<LiveSource> = LiveSource.entries.toSet(),
-    val systemActivities: Set<SystemActivity> = SystemActivity.entries.toSet() - SystemActivity.CONNECTIVITY,
+    /** One-time migration marker: Lock & unlock was switched off for everyone (user feedback, Dec 2026). */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault
+    val lockActivityMigrated: Boolean = true,
+    /** Lock & unlock is off by default: no padlock on the idle pill and no "Unlocked" text. */
+    val systemActivities: Set<SystemActivity> = SystemActivity.entries.toSet() - SystemActivity.CONNECTIVITY - SystemActivity.LOCK,
     // Priority
     val priorityOrder: String = PriorityOrder().serialize(),
     // Privacy & lock screen
@@ -166,7 +171,13 @@ data class IslandSettings(
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; coerceInputValues = true }
 
         fun decode(s: String?): IslandSettings =
-            if (s.isNullOrBlank()) IslandSettings() else runCatching { json.decodeFromString(serializer(), s) }.getOrDefault(IslandSettings())
+            if (s.isNullOrBlank()) IslandSettings()
+            else runCatching { json.decodeFromString(serializer(), s).migrated(s) }.getOrDefault(IslandSettings())
+
+        /** Upgrades settings saved by older versions (which lack the marker key). Each step happens once. */
+        private fun IslandSettings.migrated(raw: String): IslandSettings =
+            if ("\"lockActivityMigrated\"" in raw) this
+            else copy(systemActivities = systemActivities - SystemActivity.LOCK)
 
         fun encode(s: IslandSettings): String = json.encodeToString(serializer(), s)
 
