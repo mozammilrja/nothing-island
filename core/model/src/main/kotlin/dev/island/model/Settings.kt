@@ -149,6 +149,8 @@ data class IslandSettings(
     val alertsOverFullscreen: Boolean = true,
     /** Hide the island while the notification shade is pulled down (off: it stays on top, like Apple's). */
     val hideInShade: Boolean = false,
+    /** Brief opening-padlock animation on the island when the phone is unlocked (icon only, no text). */
+    val unlockAnimation: Boolean = true,
     val maxAnimationFps: Int = 0,
     val lowPowerAnimations: Boolean = true,
     // Accessibility

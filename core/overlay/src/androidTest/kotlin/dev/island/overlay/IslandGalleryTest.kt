@@ -146,6 +146,7 @@ class IslandGalleryTest {
     private val dnd get() = act(ActivityType.SYSTEM, "Do Not Disturb") { copy(trailing = "On", glyph = Glyph.MOON, accent = 0xFF8E7CFF) }
     private val wifiOff get() = act(ActivityType.SYSTEM, "Offline") { copy(trailing = "No network", glyph = Glyph.WIFI_OFF, accent = IslandActivity.GRAY) }
     private val wifiOn get() = act(ActivityType.SYSTEM, "Wi-Fi") { copy(trailing = "Connected", glyph = Glyph.WIFI) }
+    private val unlockAnim get() = act(ActivityType.AUTH, "") { copy(glyph = Glyph.UNLOCK, persistent = false) }
     private val unlocked get() = act(ActivityType.AUTH, "Unlocked") { copy(glyph = Glyph.UNLOCK, accent = IslandActivity.GREEN) }
     private val authFailed get() = act(ActivityType.AUTH, "Not recognised") { copy(glyph = Glyph.FINGERPRINT, accent = IslandActivity.RED, trailing = "Try again") }
     private val error get() = act(ActivityType.ERROR, "Notification access off") { copy(glyph = Glyph.ERROR, accent = IslandActivity.RED) }
@@ -218,6 +219,7 @@ class IslandGalleryTest {
         three("system", "wifi", wifiOn)
 
         three("auth", "unlocked", unlocked)
+        three("auth", "unlock_animation", unlockAnim)
         three("auth", "failed", authFailed)
 
         fun dual(name: String, a: IslandActivity, b: IslandActivity) {

@@ -17,6 +17,26 @@ class Glyphs {
     private val path = Path()
     private val r = RectF()
 
+    /**
+     * Padlock between closed ([open] = 0) and open (1): the shackle first lifts, then swings aside.
+     * Used for the unlock animation; the static LOCK / UNLOCK glyphs are its two end frames.
+     */
+    fun padlock(c: Canvas, x: Float, y: Float, size: Float, color: Int, alpha: Int, open: Float) {
+        val s = size / 2
+        fill.color = color; fill.alpha = alpha * android.graphics.Color.alpha(color) / 255
+        stroke.color = color; stroke.alpha = fill.alpha; stroke.strokeWidth = size * 0.11f
+        val lift = s * 0.18f * (open * 2f).coerceIn(0f, 1f)
+        val swing = ((open - 0.5f) * 2f).coerceIn(0f, 1f)
+        c.drawRoundRect(x - s * 0.62f, y - s * 0.1f, x + s * 0.62f, y + s * 0.85f, s * 0.15f, s * 0.15f, fill)
+        val sx = x + s * 0.55f * swing
+        val top = y - s * 0.9f - lift
+        r.set(sx - s * 0.38f, top, sx + s * 0.38f, top + s * 0.76f)
+        c.drawArc(r, 180f, 180f, false, stroke)
+        c.drawLine(sx + s * 0.38f, top + s * 0.38f, sx + s * 0.38f, y - s * 0.1f, stroke)
+        // The left leg leaves the body as soon as the shackle lifts.
+        if (swing == 0f) c.drawLine(sx - s * 0.38f, top + s * 0.38f, sx - s * 0.38f, y - s * 0.1f - lift, stroke)
+    }
+
     fun draw(c: Canvas, g: Glyph, x: Float, y: Float, size: Float, color: Int, alpha: Int) {
         val s = size / 2
         fill.color = color; fill.alpha = alpha * android.graphics.Color.alpha(color) / 255

@@ -273,7 +273,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private fun compactSide(a: IslandActivity?): Float = maxOf(pillSide, when (a?.type) {
         null -> 0f
         ActivityType.CHARGING, ActivityType.BATTERY, ActivityType.BLUETOOTH, ActivityType.SYSTEM,
-        ActivityType.MISSED_CALL, ActivityType.AUTH, ActivityType.NAVIGATION -> (220f * pt - h0) / 2
+        ActivityType.AUTH -> if (isUnlockAnim(a)) 0f else (220f * pt - h0) / 2
+        ActivityType.MISSED_CALL, ActivityType.NAVIGATION -> (220f * pt - h0) / 2
         else -> (200f * pt - h0) / 2
     })
 
@@ -394,7 +395,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         // Reduced motion: no continuous animation; clocks and progress still update once a second.
         val animating = !config.reducedMotion && ((p?.media?.playing == true && state.mode != IslandMode.IDLE) ||
             state.mode == IslandMode.CHARGING || p?.type == ActivityType.RECORDING ||
-            p?.type == ActivityType.INCOMING_CALL || state.secondary?.media?.playing == true)
+            p?.type == ActivityType.INCOMING_CALL || state.secondary?.media?.playing == true ||
+            (p != null && isUnlockAnim(p) && unlockProgress(p) < 1f))
         val ticking = p?.chrono != null || p?.media != null || state.secondary?.chrono != null || p?.type == ActivityType.TIMER_DONE
         when {
             animating && config.maxFps > 0 -> postInvalidateDelayed((1000L / config.maxFps).coerceAtLeast(8))
@@ -453,7 +455,30 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     private fun isSplit(s: IslandUiState) = !s.landscape && !s.expanded && !s.showingStack &&
         (s.mode == IslandMode.DUAL || s.mode == IslandMode.MULTIPLE) && s.secondary != null
 
+    /** Icon-only unlock activity: shown as an opening padlock inside the resting pill. */
+    private fun isUnlockAnim(a: IslandActivity) = a.type == ActivityType.AUTH && a.glyph == Glyph.UNLOCK && a.title.isBlank()
+
+    private var unlockId: Int = 0
+    private var unlockStart = 0L
+
+    /** 0 → 1 over the opening animation, timed from when this unlock activity was first drawn. */
+    private fun unlockProgress(a: IslandActivity): Float {
+        if (config.reducedMotion) return 1f
+        val now = SystemClock.elapsedRealtime()
+        // Each unlock posts a new activity object, so its identity restarts the animation.
+        val key = System.identityHashCode(a)
+        if (key != unlockId) { unlockId = key; unlockStart = now }
+        // Short pause on the closed lock, then open.
+        return ((now - unlockStart - 120f) / 480f).coerceIn(0f, 1f)
+    }
+
     private fun drawCompact(c: Canvas, a: IslandActivity, s: IslandUiState, alpha: Int) {
+        if (isUnlockAnim(a)) {
+            val t = unlockProgress(a)
+            val eased = 1f - (1f - t) * (1f - t) * (1f - t)
+            glyphs.padlock(c, cur.left + h0 / 2 + dp(4f), cy, h0 - dp(22f), ink, alpha, eased)
+            return
+        }
         val split = isSplit(s)
         val leadX = cur.left + h0 / 2 + dp(2f)
         // Trailing content ends before the camera in a split island, otherwise at the pill's right padding.
@@ -1156,6 +1181,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
             IslandMode.ERROR -> "Island needs attention"
             else -> ""
         }
+        if (isUnlockAnim(p)) return "Phone unlocked"
         val title = if (s.redact && p.sensitive) p.appName else p.title
         return listOfNotNull(p.appName.takeIf { it.isNotBlank() }, title, trailingText(p)).joinToString(", ")
     }

@@ -84,9 +84,11 @@ class SystemEventsProvider @Inject constructor(
                             if (dnd) 0xFF8E7CFF else IslandActivity.WHITE, if (dnd) "On" else "Off")
                     }
                 }
-                Intent.ACTION_USER_PRESENT -> if (on(SystemActivity.LOCK)) {
+                // The phone was unlocked. Android doesn't say how (face, fingerprint, PIN), so the island only shows a
+                // padlock opening: no text and no face graphic that would claim face unlock happened.
+                Intent.ACTION_USER_PRESENT -> if (settings.unlockAnimation) {
                     sink?.post(IslandActivity(id = "$id:unlock", type = ActivityType.AUTH, priority = PriorityClass.BACKGROUND,
-                        persistent = false, title = "Unlocked", glyph = Glyph.UNLOCK, timeoutMs = 1_000))
+                        persistent = false, title = "", glyph = Glyph.UNLOCK, timeoutMs = 1_100))
                 }
             }
         }
