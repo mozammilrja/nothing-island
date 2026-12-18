@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="WidgetHit">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_gravity">top|start</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:visibility">gone</item>
+    </style>
+    <string name="widget_music">Music</string>
+    <string name="widget_music_desc">Song, artwork and controls for any music app</string>
+    <string name="widget_battery">Battery</string>
+    <string name="widget_battery_desc">Battery level as a dot ring, with time to full while charging</string>
+    <string name="widget_timer">Timer</string>
+    <string name="widget_timer_desc">Running timer from this app or your clock app, or quick 1, 5 and 10 minute timers</string>
+    <string name="widget_countdown">Countdown</string>
+    <string name="widget_countdown_desc">Days left to your next countdown</string>
+</resources>

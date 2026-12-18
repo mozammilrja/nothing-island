@@ -27,6 +27,7 @@ class IslandApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        dev.island.widgets.WidgetUpdater.start(this)
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "diagnostics-prune", ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<DiagnosticsPruneWorker>(1, TimeUnit.DAYS).build(),

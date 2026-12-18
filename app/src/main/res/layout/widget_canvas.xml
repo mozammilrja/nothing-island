@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One drawn bitmap per widget, with tap targets and (for timers) a ticking Chronometer placed on top. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToOutline="true">
+
+    <ImageView
+        android:id="@+id/canvas"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:importantForAccessibility="no" />
+
+    <Chronometer
+        android:id="@+id/chrono"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:gravity="center"
+        android:fontFamily="@font/doto"
+        android:fontVariationSettings="'wght' 800, 'ROND' 100"
+        android:includeFontPadding="false"
+        android:visibility="gone" />
+
+    <FrameLayout android:id="@+id/hit0" style="@style/WidgetHit" />
+    <FrameLayout android:id="@+id/hit1" style="@style/WidgetHit" />
+    <FrameLayout android:id="@+id/hit2" style="@style/WidgetHit" />
+    <FrameLayout android:id="@+id/hit3" style="@style/WidgetHit" />
+    <FrameLayout android:id="@+id/hit4" style="@style/WidgetHit" />
+    <FrameLayout android:id="@+id/hit5" style="@style/WidgetHit" />
+</FrameLayout>

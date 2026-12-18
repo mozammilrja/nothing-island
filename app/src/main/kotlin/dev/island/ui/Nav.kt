@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -79,6 +80,7 @@ object Routes {
     const val LOCK_SCREEN = "lock_screen"
     const val DND = "dnd"
     const val PERFORMANCE = "performance"
+    const val WIDGETS = "widgets"
     const val ACCESSIBILITY = "accessibility"
     const val TROUBLESHOOTING = "troubleshooting"
     const val ABOUT = "about"
@@ -166,6 +168,7 @@ fun IslandNavHost(vm: AppViewModel, onboarded: Boolean, deepLink: String?, onDee
         page(Routes.PERFORMANCE) { PerformanceScreen(vm, back) }
         page(Routes.ACCESSIBILITY) { AccessibilityScreen(vm, back) }
         page(Routes.TROUBLESHOOTING) { TroubleshootingScreen(vm, back, go) }
+        page(Routes.WIDGETS) { WidgetsScreen() }
         page(Routes.ABOUT) { AboutScreen(vm, back, go) }
         page(Routes.LICENSES) { LicensesScreen(back) }
         page(Routes.RESET) { ResetScreen(vm, back) }
@@ -177,6 +180,7 @@ fun IslandNavHost(vm: AppViewModel, onboarded: Boolean, deepLink: String?, onDee
 private val TABS = listOf(
     NavTab(Routes.DASHBOARD, "Home", Icons.Default.Home),
     NavTab(Routes.ACTIVITIES, "Activities", Icons.Default.Bolt),
+    NavTab(Routes.WIDGETS, "Widgets", Icons.Default.Widgets),
     NavTab(Routes.APPEARANCE_HUB, "Appearance", Icons.Default.Palette),
     NavTab(Routes.SETTINGS, "Settings", Icons.Default.Settings),
 )
