@@ -15,3 +15,7 @@
 - **Alarms after update**: Android clears alarms when an app is updated; a timer running during an update keeps its
   state but won't ring until the app re-arms it (on boot or the next timer action).
 - **The camera cutout** is read from `DisplayCutout`; devices that misreport it need manual calibration.
+
+- Navigation only reaches the island through the navigation app's notification. If that app's notifications are
+  blocked (Google Maps was blocked on the test phone), nothing can be shown; the Navigation screen detects this and
+  links to the app's notification settings. Screen content of other apps is never read.

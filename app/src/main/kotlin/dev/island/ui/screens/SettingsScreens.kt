@@ -1,5 +1,8 @@
 package dev.island.ui.screens
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.unit.dp
 import dev.island.designsystem.Gap
 import dev.island.designsystem.PillButton
@@ -198,8 +201,26 @@ fun BluetoothScreen(vm: AppViewModel, back: () -> Unit) {
 @Composable
 fun NavigationScreen(vm: AppViewModel, back: () -> Unit) {
     val s = vm.settingsOrNull() ?: return
+    val ctx = LocalContext.current
+    // Re-checked each time the screen resumes, so returning from system settings updates the list.
+    var blocked by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    PollWhileResumed(2_000) { blocked = blockedNavigationApps(ctx) }
     IslandScreen("Navigation", back) {
         item { SwitchRow("Turn-by-turn", s.navigationEnabled, { v -> vm.update { it.copy(navigationEnabled = v) } }) }
+        if (blocked.isNotEmpty()) {
+            section("Needs your attention", "These apps can't post notifications, so their directions can't reach the island.")
+            blocked.forEach { (pkg, label) ->
+                item(key = "nav-$pkg") {
+                    StatusRow("$label notifications are off", false, "Allow them to see turns on the island", "Allow") {
+                        runCatching {
+                            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, pkg)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
+                }
+            }
+        }
         section("How it works")
         item { InfoText("Directions come from the navigation app's ongoing notification (Google Maps, Waze and others): the turn arrow, distance and street. If an app doesn't post one, there's nothing to show.") }
     }
@@ -299,5 +320,15 @@ fun AccessibilityScreen(vm: AppViewModel, back: () -> Unit) {
         item { SwitchRow("Haptics", s.haptics, { v -> vm.update { it.copy(haptics = v) } }) }
         section("Screen readers")
         item { InfoText("The island describes its content to TalkBack. Its buttons can be reached and activated by touch exploration.") }
+    }
+}
+
+/** Installed navigation apps whose notifications are blocked (the island reads directions from them). */
+private fun blockedNavigationApps(ctx: android.content.Context): List<Pair<String, String>> {
+    val pm = ctx.packageManager
+    return dev.island.integrations.NotificationProvider.NAV_PACKAGES.mapNotNull { pkg ->
+        val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: return@mapNotNull null
+        val granted = pm.checkPermission(android.Manifest.permission.POST_NOTIFICATIONS, pkg) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) null else pkg to pm.getApplicationLabel(info).toString()
     }
 }

@@ -312,12 +312,16 @@ class NotificationProvider @Inject constructor(
                     "nav-arrow:$key".also { k -> images.putImage(k, b) }
                 }
             }
-            val sub = ex.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
+            val sub = ex.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.takeIf { it.isNotBlank() }
+            // Google Maps: title "Head west", sub text "Arrive 9:10 pm". The compact island has room for "9:10 pm";
+            // the full line becomes the subtitle when the app gives no other text.
+            val eta = sub?.let { shortEta(it) }
+            if (navText.isBlank() && sub != null) navText = sub
             return IslandActivity(
                 id = "$id:$key", type = ActivityType.NAVIGATION, priority = PriorityClass.NAVIGATION, persistent = true,
                 title = navTitle, subtitle = navText, appName = apps.label(pkg), packageName = pkg,
                 iconKey = apps.iconKey(pkg), imageKey = arrowKey, glyph = Glyph.NAV_ARROW,
-                trailing = sub ?: shortText(ex), actions = actions,
+                trailing = eta ?: shortText(ex), actions = actions,
                 origin = IslandActivity.Origin.NOTIFICATION,
             )
         }
@@ -387,6 +391,10 @@ class NotificationProvider @Inject constructor(
         out.distinct()
     }.getOrDefault(emptyList())
 
+    /** "Arrive 9:10 pm" → "9:10 pm"; other wording is kept as it is. */
+    private fun shortEta(s: String): String =
+        Regex("""^\s*(arrive|arrival|eta)\s*:?\s*""", RegexOption.IGNORE_CASE).replace(s, "").ifBlank { s }
+
     private fun shortText(ex: Bundle) = ex.getCharSequence(EXTRA_SHORT_CRITICAL_TEXT)?.toString()?.takeIf { it.isNotBlank() }
 
     private fun publishLive() {
@@ -441,7 +449,7 @@ class NotificationProvider @Inject constructor(
             Notification.CATEGORY_SERVICE, Notification.CATEGORY_STATUS, Notification.CATEGORY_PROGRESS,
             Notification.CATEGORY_MESSAGE, Notification.CATEGORY_SOCIAL, Notification.CATEGORY_RECOMMENDATION,
         )
-        private val NAV_PACKAGES = setOf(
+        val NAV_PACKAGES = setOf(
             "com.google.android.apps.maps", "com.waze", "com.here.app.maps", "net.osmand", "net.osmand.plus",
             "app.organicmaps", "com.mapswithme.maps.pro", "com.sygic.aura", "com.tomtom.gplay.navapp", "ru.yandex.yandexnavi",
         )
