@@ -45,6 +45,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Draws the island for an [IslandUiState] and turns touches into [Gesture]s.
@@ -87,6 +88,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
      * to the left only, so its main pill can be wider than [maxHalfWidth] allows. Defaults to [maxHalfWidth].
      */
     var maxLeftWidth: Float = Float.NaN
+    /** Radius of the screen's top corners in px (Display.getRoundedCorner); 0 = square corners / unknown. */
+    var screenCornerRadius: Float = 0f
         set(value) { if (field != value) { field = value; snapToTarget() } }
     private val leftLimit get() = if (state.landscape) Float.MAX_VALUE else if (maxLeftWidth.isNaN()) maxHalfWidth else maxLeftWidth
 
@@ -266,7 +269,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
      */
     private fun expanded(extra: Float): RectF {
         val w = expandedWidth()
-        val cardTop = if (state.landscape) top else max(top, dp(EXPANDED_TOP_GAP))
+        val cardTop = expandedTop()
         return RectF(cx - w / 2, cardTop, cx + w / 2, top + h0 + dp(extra))
     }
 
@@ -630,9 +633,27 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
 
     /** Screen width minus the user's margin (not scaled by the size setting, so it still covers the status icons). */
     private fun expandedWidth(): Float {
-        val m = max(config.expandedMarginDp.toFloat(), MIN_SIDE_GAP) * d
+        val m = max(max(config.expandedMarginDp.toFloat(), MIN_SIDE_GAP) * d, cornerMargin())
         return min(geometry.screenW - 2 * m, 480f * d)
     }
+
+    /**
+     * Side margin that keeps the card's top corners as far from the screen's rounded corners as the card's top is
+     * from the top edge, so the card never looks like it touches the curve. 0 when the screen has square corners.
+     */
+    private fun cornerMargin(): Float {
+        val rs = screenCornerRadius
+        if (rs <= 0f || state.landscape) return 0f
+        val gapTop = expandedTop()
+        val rc = dp(EXPANDED_RADIUS)
+        val reach = rs - rc - gapTop           // allowed distance between the two corner centres
+        val dy = rs - (gapTop + rc)            // vertical offset between them
+        if (reach <= 0f) return rs            // card corner larger than the screen's: clear the whole curve
+        val dx = if (abs(dy) >= reach) 0f else sqrt(reach * reach - dy * dy)
+        return (rs - rc - dx).coerceAtLeast(0f)
+    }
+
+    private fun expandedTop(): Float = if (state.landscape) top else max(top, dp(EXPANDED_TOP_GAP))
 
     private fun drawNotification(c: Canvas, a: IslandActivity, s: IslandUiState, alpha: Int, active: Boolean) {
         header(c, a, alpha, if (s.queued > 0) "+${s.queued} more" else "now")

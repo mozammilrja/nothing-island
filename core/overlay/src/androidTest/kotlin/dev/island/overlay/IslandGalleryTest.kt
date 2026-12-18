@@ -267,6 +267,7 @@ class IslandGalleryTest {
                 v.maxHalfWidth = 226.7f
                 // Measured on the phone: clock ends at x=147, icons start at x=781 (camera at 540).
                 v.maxLeftWidth = 540.25f - 147f - 16f
+                v.screenCornerRadius = 132f // Display.getRoundedCorner on the phone
                 val vw = if (shot.state.landscape) 2412 else w
                 v.measure(View.MeasureSpec.makeMeasureSpec(vw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
                 v.layout(0, 0, vw, h)

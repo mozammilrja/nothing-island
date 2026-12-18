@@ -138,6 +138,7 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         val v = IslandRenderer(this, images)
         v.listener = this
         v.geometry = geometry(runtime.settings.value)
+        v.screenCornerRadius = screenCornerRadius()
         lp = WindowManager.LayoutParams(
             1, 1,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -183,11 +184,17 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         return CutoutGeometry(cx + s.offsetX, cy + s.offsetY, r, w, h, detected)
     }
 
+    /** The screen's top-left corner radius in px, from the public Display API (0 if the screen reports none). */
+    private fun screenCornerRadius(): Float =
+        getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            ?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
+
     fun detectedGeometry(): CutoutGeometry = geometry(IslandSettings())
 
     private fun applySettings(s: IslandSettings) {
         val v = view ?: return
         v.geometry = geometry(s)
+        v.screenCornerRadius = screenCornerRadius()
         v.config = runtime.renderConfig(s)
         v.doubleTapEnabled = s.gesture(Gesture.DOUBLE_TAP) != dev.island.model.GestureAction.NONE
     }
