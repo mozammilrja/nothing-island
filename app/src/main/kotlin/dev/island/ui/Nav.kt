@@ -1,5 +1,18 @@
 package dev.island.ui
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.ui.unit.IntOffset
+import androidx.navigation.NavBackStackEntry
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
@@ -20,6 +33,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.NavGraphBuilder
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.navigation.compose.rememberNavController
 import dev.island.AppViewModel
 import dev.island.timer.TimerScreen
@@ -88,59 +105,73 @@ fun IslandNavHost(vm: AppViewModel, onboarded: Boolean, deepLink: String?, onDee
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            if (route in TAB_ROUTES) NothingNavigationBar(TABS, route) { r ->
+            AnimatedVisibility(route in TAB_ROUTES, enter = slideInVertically(tween(220)) { it } + fadeIn(tween(220)),
+                exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(180))) {
+            NothingNavigationBar(TABS, route ?: Routes.DASHBOARD) { r ->
                 nav.navigate(r) {
                     popUpTo(Routes.DASHBOARD) { saveState = true }
                     launchSingleTop = true
                     restoreState = true
                 }
             }
+            }
         },
     ) { pad ->
     NavHost(nav, startDestination = if (onboarded) Routes.DASHBOARD else Routes.WELCOME,
-        modifier = Modifier.padding(bottom = pad.calculateBottomPadding()).consumeWindowInsets(pad)) {
-        composable(Routes.WELCOME) { WelcomeScreen(next = { go(Routes.INTRO) }) }
-        composable(Routes.INTRO) { IntroScreen(back, next = { go(Routes.COMPATIBILITY) }) }
-        composable(Routes.COMPATIBILITY) { CompatibilityScreen(vm, back, next = { go(Routes.PERMISSIONS) }) }
-        composable(Routes.PERMISSIONS) { PermissionsScreen(vm, back, go, next = { go(Routes.CALIBRATION) }) }
-        composable(Routes.NOTIFICATION_ACCESS) { NotificationAccessScreen(vm, back) }
-        composable(Routes.OVERLAY_SETUP) { OverlaySetupScreen(vm, back) }
-        composable(Routes.BATTERY_OPTIMIZATION) { BatteryOptimizationScreen(vm, back) }
-        composable(Routes.CALIBRATION) {
+        modifier = Modifier.padding(bottom = pad.calculateBottomPadding()).consumeWindowInsets(pad),
+        // Push/pop like a native settings app: the new page slides in from the right while the
+        // page underneath drifts a little to the left; back (and the predictive back gesture,
+        // which scrubs these same transitions with the finger) reverses it. Tabs just cross-fade.
+        enterTransition = { if (isTabSwitch()) fadeIn(tween(TAB_MS)) else slideInHorizontally(pushSpec) { it } },
+        exitTransition = { if (isTabSwitch()) fadeOut(tween(TAB_MS)) else slideOutHorizontally(pushSpec) { -it / 4 } + fadeOut(tween(PUSH_MS), 0.6f) },
+        popEnterTransition = { if (isTabSwitch()) fadeIn(tween(TAB_MS)) else slideInHorizontally(pushSpec) { -it / 4 } + fadeIn(tween(PUSH_MS), 0.6f) },
+        popExitTransition = { if (isTabSwitch()) fadeOut(tween(TAB_MS)) else slideOutHorizontally(pushSpec) { it } },
+        // The back gesture uses these (scrubbed by the finger) instead of the library's default shrink.
+        predictivePopEnterTransition = { slideInHorizontally(backSpec) { -it / 4 } + fadeIn(backFade, 0.6f) },
+        predictivePopExitTransition = { slideOutHorizontally(backSpec) { it } },
+    ) {
+        page(Routes.WELCOME) { WelcomeScreen(next = { go(Routes.INTRO) }) }
+        page(Routes.INTRO) { IntroScreen(back, next = { go(Routes.COMPATIBILITY) }) }
+        page(Routes.COMPATIBILITY) { CompatibilityScreen(vm, back, next = { go(Routes.PERMISSIONS) }) }
+        page(Routes.PERMISSIONS) { PermissionsScreen(vm, back, go, next = { go(Routes.CALIBRATION) }) }
+        page(Routes.NOTIFICATION_ACCESS) { NotificationAccessScreen(vm, back) }
+        page(Routes.OVERLAY_SETUP) { OverlaySetupScreen(vm, back) }
+        page(Routes.BATTERY_OPTIMIZATION) { BatteryOptimizationScreen(vm, back) }
+        page(Routes.CALIBRATION) {
             CalibrationScreen(vm, back, done = if (onboarded) null else { { finishOnboarding(vm, nav) } })
         }
-        composable(Routes.DASHBOARD) { DashboardScreen(vm, go) }
-        composable(Routes.ACTIVITIES) { ActivitiesHubScreen(go) }
-        composable(Routes.APPEARANCE_HUB) { AppearanceHubScreen(go) }
-        composable(Routes.SETTINGS) { SettingsHubScreen(go) }
-        composable(Routes.PREVIEW) { PreviewScreen(vm, back) }
-        composable(Routes.APPEARANCE) { AppearanceScreen(vm, back) }
-        composable(Routes.POSITION) { PositionScreen(vm, back, go) }
-        composable(Routes.ANIMATION) { AnimationScreen(vm, back) }
-        composable(Routes.GESTURES) { GesturesScreen(vm, back) }
-        composable(Routes.NOTIFICATIONS) { NotificationsScreen(vm, back, go) }
-        composable(Routes.APPS) { AppsScreen(vm, back) }
-        composable(Routes.MUSIC) { MusicScreen(vm, back) }
-        composable(Routes.CALLS) { CallsScreen(vm, back) }
-        composable(Routes.BATTERY) { BatteryScreen(vm, back) }
-        composable(Routes.BLUETOOTH) { BluetoothScreen(vm, back) }
-        composable(Routes.TIMER) { TimerScreen(back) }
-        composable(Routes.NAVIGATION) { NavigationScreen(vm, back) }
-        composable(Routes.LIVE) { LiveActivitiesScreen(vm, back, go) }
-        composable(Routes.SYSTEM) { SystemActivitiesScreen(vm, back) }
-        composable(Routes.COUNTDOWNS) { CountdownsScreen(vm, back) }
-        composable(Routes.PRIORITY) { PriorityScreen(vm, back) }
-        composable(Routes.PRIVACY) { PrivacyScreen(vm, back) }
-        composable(Routes.LOCK_SCREEN) { LockScreenSettings(vm, back) }
-        composable(Routes.DND) { DndScreen(vm, back) }
-        composable(Routes.PERFORMANCE) { PerformanceScreen(vm, back) }
-        composable(Routes.ACCESSIBILITY) { AccessibilityScreen(vm, back) }
-        composable(Routes.TROUBLESHOOTING) { TroubleshootingScreen(vm, back, go) }
-        composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(vm, back) }
-        composable(Routes.ABOUT) { AboutScreen(back, go) }
-        composable(Routes.LICENSES) { LicensesScreen(back) }
-        composable(Routes.RESET) { ResetScreen(vm, back) }
-        composable(Routes.BACKUP) { BackupScreen(vm, back) }
+        page(Routes.DASHBOARD) { DashboardScreen(vm, go) }
+        page(Routes.ACTIVITIES) { ActivitiesHubScreen(go) }
+        page(Routes.APPEARANCE_HUB) { AppearanceHubScreen(go) }
+        page(Routes.SETTINGS) { SettingsHubScreen(go) }
+        page(Routes.PREVIEW) { PreviewScreen(vm, back) }
+        page(Routes.APPEARANCE) { AppearanceScreen(vm, back) }
+        page(Routes.POSITION) { PositionScreen(vm, back, go) }
+        page(Routes.ANIMATION) { AnimationScreen(vm, back) }
+        page(Routes.GESTURES) { GesturesScreen(vm, back) }
+        page(Routes.NOTIFICATIONS) { NotificationsScreen(vm, back, go) }
+        page(Routes.APPS) { AppsScreen(vm, back) }
+        page(Routes.MUSIC) { MusicScreen(vm, back) }
+        page(Routes.CALLS) { CallsScreen(vm, back) }
+        page(Routes.BATTERY) { BatteryScreen(vm, back) }
+        page(Routes.BLUETOOTH) { BluetoothScreen(vm, back) }
+        page(Routes.TIMER) { TimerScreen(back) }
+        page(Routes.NAVIGATION) { NavigationScreen(vm, back) }
+        page(Routes.LIVE) { LiveActivitiesScreen(vm, back, go) }
+        page(Routes.SYSTEM) { SystemActivitiesScreen(vm, back) }
+        page(Routes.COUNTDOWNS) { CountdownsScreen(vm, back) }
+        page(Routes.PRIORITY) { PriorityScreen(vm, back) }
+        page(Routes.PRIVACY) { PrivacyScreen(vm, back) }
+        page(Routes.LOCK_SCREEN) { LockScreenSettings(vm, back) }
+        page(Routes.DND) { DndScreen(vm, back) }
+        page(Routes.PERFORMANCE) { PerformanceScreen(vm, back) }
+        page(Routes.ACCESSIBILITY) { AccessibilityScreen(vm, back) }
+        page(Routes.TROUBLESHOOTING) { TroubleshootingScreen(vm, back, go) }
+        page(Routes.DIAGNOSTICS) { DiagnosticsScreen(vm, back) }
+        page(Routes.ABOUT) { AboutScreen(back, go) }
+        page(Routes.LICENSES) { LicensesScreen(back) }
+        page(Routes.RESET) { ResetScreen(vm, back) }
+        page(Routes.BACKUP) { BackupScreen(vm, back) }
     }
     }
 }
@@ -153,7 +184,22 @@ private val TABS = listOf(
 )
 private val TAB_ROUTES = TABS.map { it.route }.toSet()
 
+private const val PUSH_MS = 340
+private const val TAB_MS = 160
+private val pushSpec = tween<IntOffset>(PUSH_MS, easing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f))
+
+// Linear while the finger drives it, so the page tracks the finger exactly.
+private val backSpec = tween<IntOffset>(PUSH_MS, easing = LinearEasing)
+private val backFade = tween<Float>(PUSH_MS, easing = LinearEasing)
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
+    initialState.destination.route in TAB_ROUTES && targetState.destination.route in TAB_ROUTES
+
 private fun finishOnboarding(vm: AppViewModel, nav: NavHostController) {
     vm.update { it.copy(onboardingDone = true) }
     nav.navigate(Routes.DASHBOARD) { popUpTo(0) { inclusive = true } }
 }
+
+/** A destination drawn on an opaque page, so two pages never show through each other mid-transition. */
+private fun NavGraphBuilder.page(route: String, content: @Composable () -> Unit) =
+    composable(route) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() } }
