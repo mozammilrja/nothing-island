@@ -65,3 +65,28 @@ data class DiagnosticEvent(
     val kind: String,
     val detail: String = "",
 )
+
+/** A user-defined daily habit tracked in the habit completion widget. */
+@Entity(tableName = "habits")
+data class HabitEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** Per-day habit completion status keyed by (habitId, LocalDate.toEpochDay()). */
+@Entity(tableName = "habit_logs", primaryKeys = ["habitId", "epochDay"])
+data class HabitLogEntity(
+    val habitId: Long,
+    val epochDay: Long,
+    val completed: Boolean = true,
+)
+
+/** Per-day hardware step counter delta keyed by LocalDate.toEpochDay(). */
+@Entity(tableName = "daily_steps")
+data class DailyStepsEntity(
+    @PrimaryKey val epochDay: Long,
+    val steps: Int,
+    val baselineRaw: Float,
+    val lastRaw: Float,
+)

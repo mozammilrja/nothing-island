@@ -1,5 +1,22 @@
 # Progress log
 
+## 2026-12-19
+- **40-widget Nothing-grade ecosystem & Widget Studio**:
+  - Built 13 shared `WidgetPrimitives` canvas components (dot-matrix displays, LED indicators, circular dot rings, continuous/segmented bars, sparklines, 7-segment counters, analog dials, waveform visualizers, radial gauges, vector glyphs, dot-grid textures, status badges, tactile keycap/pill buttons) and 11 selectable per-widget collections (`Nothing Classic`, `Dot Matrix`, `Pure Minimal`, `Industrial`, `Retro Digital`, `AMOLED Black`, `Monochrome`, `Red Accent`, `Transparent`, `Futuristic`, `Material You`).
+  - Implemented all 40 distinct `WidgetKind`s across Clock (5), Weather (4), Battery (4), Music (5), Calendar (4), System (5), Productivity (5), Fitness (3), Dynamic Island (4), and Smart Context (1), with size-distinct layout variants (`WidgetVariants.kt`), 5 size presets (`2x1`, `2x2`, `4x1`, `4x2`, `4x3`), typography/accent/transparency/border overrides, and DataStore + Room v2 persistence (`habits`, `habit_logs`, `daily_steps`, `WeatherSnapshot` cache).
+  - Rebuilt `WidgetsScreen` into **Widget Studio** (`WidgetStudioViewModel`, `WidgetStudioCustomizer`) with featured collections, search/category/favorite filters, live canvas previews, Smart Context source priority/toggle configuration, habit/city management, and active home-screen widget editing.
+  - Added `WidgetGalleryTest` rendering 264 PNGs across all 40 widgets, distinct variants, 11 collections, themes, sizes, densities, `1.3x` font scale, and empty/denied states (`0` defects; `app:androidTest` 8/8 in `12.701 s` on Phone (2a)). Removed 4 duplicate widgets (`WEATHER_TEMP_HERO`, `BATTERY_CHARGING`, `CALENDAR_UPCOMING`, `FITNESS_GOAL`), moved `CLOCK_DOT_MATRIX` `PM` to top-right, and reduced unlit 7-segment alpha to `45`.
+  - Measured on Nothing Phone (2a) after accessibility bind settle: `0.0%` CPU, `112,218 KB` PSS, `214,012 KB` RSS. Built debug (`73M`) and unsigned release (`4.4M`) APKs; `lintDebug` clean across all modules.
+- Each media session has a stable target for its artwork, controls and launch action. The music widget also
+  targets the displayed session. A matching media notification can supply the launch action.
+- The island stays centred at the top in landscape. **Show over fullscreen apps** allows alerts in both
+  orientations and media controls in landscape. Other persistent activities stay hidden during fullscreen playback,
+  except incoming calls.
+- On the Phone (2a), `DualPlayerTest` selected, paused and opened the second of two silent test sessions in
+  portrait and landscape.
+- The earbuds popup opens at the top by default. The Phone (2a) showed separate battery icons and percentages
+  for the left bud, case and right bud of a paired realme Buds Air6 Pro.
+
 ## 2026-12-18
 - v1 island and Apple-style single-module prototype verified on device (media, calls layout, timers, charging, ringer).
 - Accessibility overlay chosen over application overlay after a proof of concept (taps reached the shade).
@@ -57,7 +74,7 @@
 
 ## Next
 - Try Settings → Backup & restore export and import on the phone; start a Google Maps route and confirm the island shows it.
-- Connect the phone and run `IslandGalleryTest`, then review the PNGs; re-measure stopwatch-screen CPU.
+- Review the latest gallery PNGs and re-measure stopwatch-screen CPU.
 - Re-verify music, calls, quick reply, Bluetooth, navigation and calendar with real apps (see FEATURE_MATRIX
   "Needs device check").
 - Test on an Android 12 or 13 device or emulator (none available yet) to confirm the compatibility fixes.

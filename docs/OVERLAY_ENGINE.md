@@ -31,11 +31,10 @@ overlay is used is explained in [ARCHITECTURE.md](ARCHITECTURE.md) and
 
 ## Window sizing
 The renderer draws in screen coordinates and tells the host which rectangle it needs through
-`Listener.onWindow(screenRect, touchable)`. The host moves and resizes the window to that rect and clears or sets
-`FLAG_NOT_TOUCHABLE`. It skips `updateViewLayout` when nothing changed. The rect is the island (plus bubble, plus
-the start shape while animating) with 4 dp padding. Result: the window never covers more than the island, and
-it ignores touches when HIDDEN, SUSPENDED or IDLE (IDLE is touchable only while a media session exists, so a tap
-can reopen music).
+`Listener.onWindow(screenRect, touchable)`. In landscape, the window wraps the island, bubble and starting shape
+during animation, with 4 dp padding. In portrait it spans the screen width from the top edge to the bottom of
+that rectangle. The host skips `updateViewLayout` when nothing changes. HIDDEN and SUSPENDED ignore touches.
+IDLE accepts a tap when a media session is available to reopen.
 
 ## Environment detection
 `onAccessibilityEvent` (window-state and windows-changed events only) re-reads the window list and updates

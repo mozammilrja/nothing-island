@@ -107,7 +107,7 @@ fun TroubleshootingScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Un
         item {
             Panel {
                 val faqs = listOf(
-                    "The island isn't visible" to "It hides in landscape, fullscreen apps, with the shade open and over security screens. Check the state at the top, and that the island is switched on in the dashboard.",
+                    "The island isn't visible" to "Check the state at the top and the dashboard switch. The island hides over security screens. For landscape video, turn on Show over fullscreen apps in Behaviour.",
                     "It isn't centred on the camera" to "Open Calibrate and nudge it with the offsets. Turn on the outline to see the edge.",
                     "No music, calls or timers" to "Notification access must be on. After an update Android sometimes needs it switched off and on; Reconnect above usually fixes it.",
                     "Taps don't respond" to "Make sure no other app draws over the status bar, and that the overlay is running. If it still fails, turn the accessibility service off and on.",

@@ -11,7 +11,7 @@ Pure Kotlin (no Android), unit-tested on the JVM. The rule table it evaluates is
 | `post(activity)` | Providers | Show a one-off (transient) activity |
 | `remove(id)` | Providers | Drop a queued or showing transient |
 | `setEnvironment(Environment)` | `IslandAccessibilityService` via `IslandRuntime` | Screen, lock, landscape, status bar, shade, secure screen, error |
-| `setSettings(EngineSettings)` | `IslandRuntime` (from `IslandSettings.toEngineSettings()` in `app/.../EngineMapping.kt`) | Enabled, idle pill, priority order, disabled types, redaction, lock screen, alerts over fullscreen, expand timeout |
+| `setSettings(EngineSettings)` | `IslandRuntime` (from `IslandSettings.toEngineSettings()` in `app/.../EngineMapping.kt`) | Enabled, idle pill, priority order, disabled types, redaction, lock screen, fullscreen visibility, expand timeout |
 | `intent(UserIntent)` | `IslandRuntime.onGesture` | `Expand(id)`, `Collapse`, `Minimize`, `Next`, `Previous`, `ShowStack`, `DismissTransient`, `Touch`, `Pause` |
 | `state: StateFlow<IslandUiState>` | Runtime → renderer and app UI | Mode, primary, secondary, stack, expanded, showingStack, queued, locked, redact, hideReason, landscape |
 
@@ -52,7 +52,8 @@ crashes. `rank()` is the index in the order.
 - `DismissTransient` (swipe up by default) skips to the next.
 - The queue holds 24 items (`maxQueue`); beyond that the lowest-ranked item is dropped and `droppedCount`
   increments. `postedCount` counts posts. Both are internal counters; no content is kept.
-- Transients still show over fullscreen apps and landscape when `alertsOverFullscreen` is on.
+- In fullscreen apps, **Show over fullscreen apps** (`alertsOverFullscreen`) allows transients in either
+  orientation and media controls in landscape. Rotation alone leaves the usual activity list available.
 
 ## Duplicate handling
 | Layer | Rule |
@@ -84,8 +85,8 @@ dispatcher. Timeouts are coroutines on the injected scope, so tests control time
 constructor argument is currently unused by the class.
 
 ## Tests
-`core/engine/src/test/kotlin/dev/island/engine/OrchestratorTest.kt`, 23 tests: idle and hidden idle, compact, dual
+`core/engine/src/test/kotlin/dev/island/engine/OrchestratorTest.kt` covers idle and hidden idle, compact, dual
 ordering, multiple and stack, custom priority, transient timeout, queue order, preemption, in-place update, queue
-bound, remove, incoming call, expand and auto-collapse, next, minimize, hide reasons, alerts over fullscreen,
+bound, remove, incoming call, expand and auto-collapse, next, minimize, hide reasons, fullscreen alerts and landscape media,
 lock-screen redaction, error state, disabled types, screen off, priority parsing. Settings mapping is covered by
 `app/src/test/kotlin/dev/island/EngineMappingTest.kt`.

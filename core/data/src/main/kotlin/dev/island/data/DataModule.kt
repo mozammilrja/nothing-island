@@ -12,10 +12,13 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object DataModule {
     @Provides @Singleton fun settings(@ApplicationContext c: Context) = SettingsRepository(c)
+    @Provides @Singleton fun widgets(@ApplicationContext c: Context) = WidgetRepository(c)
     @Provides @Singleton fun database(@ApplicationContext c: Context) = IslandDatabase.build(c)
     @Provides fun appRules(db: IslandDatabase) = db.appRules()
     @Provides fun timers(db: IslandDatabase) = db.timers()
     @Provides fun stopwatch(db: IslandDatabase) = db.stopwatch()
     @Provides fun countdowns(db: IslandDatabase) = db.countdowns()
     @Provides fun diagnostics(db: IslandDatabase) = db.diagnostics()
+    @Provides fun habits(db: IslandDatabase) = db.habits()
+    @Provides fun dailySteps(db: IslandDatabase) = db.dailySteps()
 }

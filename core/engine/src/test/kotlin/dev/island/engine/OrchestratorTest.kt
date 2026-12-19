@@ -212,10 +212,30 @@ class OrchestratorTest {
         assertEquals(HideReason.SHADE_OPEN, o.state.value.hideReason)
         o.setSettings(EngineSettings())
         o.setEnvironment(Environment(landscape = true))
-        assertEquals(HideReason.LANDSCAPE, o.state.value.hideReason)
+        assertEquals(IslandMode.COMPACT, o.state.value.mode)
         o.setEnvironment(Environment(statusBarVisible = false))
         assertEquals(HideReason.FULLSCREEN, o.state.value.hideReason)
         o.setEnvironment(Environment(secureScreen = true))
+        assertEquals(IslandMode.SUSPENDED, o.state.value.mode)
+    }
+
+    @Test fun `landscape keeps browser and music controls and respects the fullscreen switch`() = runTest {
+        val o = engine()
+        val browser = live("media:browser:1", ActivityType.MEDIA, PriorityClass.MUSIC)
+        val music = live("media:music:2", ActivityType.MEDIA, PriorityClass.MUSIC)
+        o.setPersistent("media", listOf(browser, music))
+        o.setEnvironment(Environment(landscape = true, statusBarVisible = false))
+        assertEquals(IslandMode.DUAL, o.state.value.mode)
+        assertEquals(music, o.state.value.secondary)
+        o.intent(UserIntent.Expand(music.id))
+        o.setPersistent("media", listOf(music, browser))
+        assertEquals(music, o.state.value.primary)
+        assertTrue(o.state.value.expanded)
+        o.setSettings(EngineSettings(alertsOverFullscreen = false))
+        assertEquals(HideReason.FULLSCREEN, o.state.value.hideReason)
+        o.setEnvironment(Environment(landscape = true))
+        assertEquals(music, o.state.value.primary)
+        o.setEnvironment(Environment(landscape = true, secureScreen = true))
         assertEquals(IslandMode.SUSPENDED, o.state.value.mode)
     }
 

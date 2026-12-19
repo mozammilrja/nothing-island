@@ -18,7 +18,8 @@ native on Nothing phones, using only public Android APIs.
    downloads, calendar meetings, countdowns, and system events (ringer, DND, flashlight, mic in use, screen recording, lock).
 5. Configurable gestures (tap, double tap, long press, four swipes).
 6. Spring animation engine with reduced-motion support and a frame cap.
-7. Hides under the shade, in landscape, in fullscreen apps (alerts optional) and over security UI.
+7. Centre the island at the top in landscape. Allow alerts and landscape media controls over fullscreen apps
+   when enabled. Hide on security screens and optionally under the shade.
 8. Privacy: no network services, no analytics, no storage of notification content, optional redaction and app lock.
 9. Full settings app with onboarding, troubleshooting and diagnostics.
 

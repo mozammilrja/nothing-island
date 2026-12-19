@@ -40,4 +40,12 @@ class DatabaseTest {
         db.appRules().upsert(AppRule("com.whatsapp", blocked = true))
         assertEquals(true, db.appRules().all().single().blocked)
     }
+
+    @Test fun habitsAndDailyStepsRoundTrip() = runTest {
+        val id = db.habits().insertHabit(HabitEntity(title = "Read"))
+        db.habits().upsertLog(HabitLogEntity(habitId = id, epochDay = 20_000, completed = true))
+        assertEquals(true, db.habits().logFor(id, 20_000)?.completed)
+        db.dailySteps().upsert(DailyStepsEntity(epochDay = 20_000, steps = 4200, baselineRaw = 100f, lastRaw = 4300f))
+        assertEquals(4200, db.dailySteps().forDay(20_000)?.steps)
+    }
 }

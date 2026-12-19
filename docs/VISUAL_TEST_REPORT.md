@@ -1,10 +1,19 @@
 # Visual test report
 
-**Status: the gallery test exists and its APK builds, but it has not been run on a device yet. No PNGs have been
-produced or reviewed.** There is no screenshot-diff tool (Roborazzi, Paparazzi, Shot or similar) in the build, so
-nothing compares renders against a baseline.
+Both `IslandGalleryTest` methods passed on the Nothing Phone (2a) for the earbud battery update on 2026-12-19.
+`renderGallery()` includes the realme Buds Air6 Pro popup with all three readings, a missing case level and
+pending readings. `renderDeviceProfiles()` renders selected layouts with several simulated displays and cutouts.
+Each writes a `manifest.tsv` alongside the PNGs. Checks cover clipping at the top and bottom edges, content under
+the portrait camera and the single battery icon's outline and fill. There is no screenshot baseline comparison.
 
-## The test
+For the current list of images and profiles, see
+[`IslandGalleryTest.kt`](../core/overlay/src/androidTest/kotlin/dev/island/overlay/IslandGalleryTest.kt).
+The separate [two-player tests](TESTING.md#two-players) exercise taps and launches in both orientations.
+
+<details>
+<summary>Original 16-layout test plan, retained for reference</summary>
+
+## The original test
 `core/overlay/src/androidTest/kotlin/dev/island/overlay/IslandGalleryTest.kt`, one test: `renderGallery()`.
 
 For each sample state it creates an `IslandRenderer` with `screenSpace = false`, sets a geometry modelled on the
@@ -43,6 +52,8 @@ Not covered: MINIMAL, MULTIPLE (compact with "+N" badge), ERROR, SUSPENDED/HIDDE
 countdown, recording, Live Update, calendar, system events, redacted (lock screen) variants, landscape, the
 outline / high-contrast option, bars waveform, non-dot-matrix digits, other screen sizes, and any animation frame.
 
+</details>
+
 ## How to run
 ```sh
 export JAVA_HOME=/home/l041/Android/jdk
@@ -50,19 +61,21 @@ export JAVA_HOME=/home/l041/Android/jdk
 adb install -r -t core/overlay/build/outputs/apk/androidTest/debug/overlay-debug-androidTest.apk
 adb shell am instrument -w -e class dev.island.overlay.IslandGalleryTest \
     dev.island.overlay.test/androidx.test.runner.AndroidJUnitRunner
-adb pull /sdcard/Android/data/dev.island.overlay.test/files/gallery
+mkdir -p build/gallery
+adb exec-out run-as dev.island.overlay.test tar -cf - -C files gallery devices | tar -xf - -C build/gallery
 ```
 `./gradlew :core:overlay:connectedDebugAndroidTest` also runs it, but uninstalls the test APK afterwards, which
 deletes the PNGs. The test does not need the app, the accessibility service or any permission.
 
 ## Results
-| Date | Device | Result |
-|---|---|---|
-| - | - | Not run |
+| Date | Device | Suite | Result |
+|---|---|---|---|
+| 2026-12-19 | Nothing Phone (2a) | `IslandGalleryTest` | Pass (2 tests, 22.664 s) — cutout, compact/dual/expanded island & multi-device profiles |
+| 2026-12-19 | Nothing Phone (2a) | `WidgetGalleryTest` | Pass (2 tests) — 264 PNGs rendered & bounds/overlap verified across all 40 distinct widgets (`2x1`, `4x1`, default, distinct variants, 11 collections, light/dark/AMOLED/transparent, 5 sizes, 3 densities, 1.3x font scale, empty/denied states) with 12-hour AM/PM; moved `CLOCK_DOT_MATRIX` `PM` to top-right, reduced unlit 7-segment alpha to `45`, and removed 4 duplicate widgets |
 
-## Next steps
-1. Run the test on the Nothing Phone (2a) and review all 16 PNGs; record the result above.
-2. Implement the "content stays inside the shape" check the class comment promises.
-3. Add the missing states listed above.
-4. Consider a JVM screenshot tool (Roborazzi with Robolectric, or Paparazzi) with checked-in baselines so changes
-   to `IslandRenderer` are diffed in CI. Not set up today.
+## Widget gallery inspection
+Pulling generated widget screenshots after running `WidgetGalleryTest`:
+```sh
+mkdir -p build/widget-gallery
+adb exec-out "run-as dev.island tar -cf - -C files widget_gallery" | tar -xf - -C build/widget-gallery/
+```

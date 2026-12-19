@@ -78,9 +78,9 @@ class WidgetArt(private val context: Context) {
             c.drawText(s, d(cx), d(baseline), text)
         }
 
-        fun tag(s: String, x: Float, y: Float) {
+        fun tag(s: String, x: Float, y: Float, maxW: Float = w - x - 24f) {
             fill.color = red; c.drawCircle(d(x + 3f), d(y - 3.5f), d(3f), fill)
-            label(s.uppercase(), x + 11f, y, 10.5f, p.dim, medium, maxW = w - x - 24f)
+            label(s.uppercase(), x + 11f, y, 10.5f, p.dim, medium, maxW = (maxW - 11f).coerceAtLeast(0f))
         }
 
         /** A ring of dots; the first [fraction] of them lit in [on]. */
@@ -107,8 +107,24 @@ class WidgetArt(private val context: Context) {
         fun circleButton(id: String, g: Glyph, cx: Float, cy: Float, r: Float, filled: Boolean) {
             fill.color = if (filled) p.fg else p.chip
             c.drawCircle(d(cx), d(cy), d(r), fill)
-            glyph(g, cx, cy, r * 0.9f, if (filled) p.bg else p.fg)
+            glyph(g, cx, cy, r * 0.72f, if (filled) p.bg else p.fg)
             hit(id, cx - r - 4, cy - r - 4, cx + r + 4, cy + r + 4)
+        }
+
+        fun keyButton(id: String, g: Glyph, l: Float, t: Float, r: Float, b: Float, rad: Float, iconSize: Float, filled: Boolean, enabled: Boolean = true) {
+            val rect = RectF(d(l), d(t), d(r), d(b))
+            fill.color = if (filled) p.fg else p.chip
+            c.drawRoundRect(rect, d(rad), d(rad), fill)
+            if (!filled) {
+                val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = d(1f)
+                    color = p.off
+                }
+                c.drawRoundRect(rect, d(rad), d(rad), border)
+            }
+            glyph(g, (l + r) / 2f, (t + b) / 2f, iconSize, if (filled) p.bg else if (enabled) p.fg else p.dim)
+            hit(id, l - 3f, 0f, r + 3f, h)
         }
 
         fun pill(id: String, s: String, l: Float, t: Float, r: Float, b: Float) {
@@ -153,7 +169,7 @@ class WidgetArt(private val context: Context) {
     // ---------------------------------------------------------------- Music
 
     data class Music(val app: String, val title: String, val artist: String, val art: Bitmap?, val playing: Boolean,
-                     val progress: Float?, val canPrev: Boolean, val canNext: Boolean)
+                     val progress: Float?, val canPrev: Boolean, val canNext: Boolean, val playbackKnown: Boolean = true)
 
     fun music(w: Float, h: Float, m: Music?): Frame = frame(w, h) {
         val pad = 16f
@@ -166,22 +182,46 @@ class WidgetArt(private val context: Context) {
             if (h >= 100f) circleButton("media:play", Glyph.PLAY, w - pad - 22f, h / 2 + 2f, 20f, true)
             return@frame
         }
+        val control = if (!m.playbackKnown) Glyph.PLAY_PAUSE else if (m.playing) Glyph.PAUSE else Glyph.PLAY
         val big = h >= 130f
-        val artSize = if (big) min(h - 2 * pad, w * 0.42f) else h - 2 * pad
-        art(m.art, pad, pad, artSize, Glyph.HEADPHONES)
-        hit("open", 0f, 0f, pad + artSize + 4f, h)
-        val x = pad + artSize + 14f
-        // Short widget: one play button on the right, text beside it.
-        val tw = w - x - pad - if (big) 0f else 48f
+        val wp = if (big) pad else 14f
+        val artSize = if (big) min(h - 2 * wp, w * 0.42f) else h - 2 * wp
+        art(m.art, wp, wp, artSize, Glyph.HEADPHONES)
+        hit("open", 0f, 0f, wp + artSize + 4f, h)
+        val x = wp + artSize + 14f
         if (!big) {
+            val showSkip = w >= 260f
+            val btnH = min(40f, h - 22f).coerceAtLeast(32f)
+            val sideW = 34f
+            val playW = 38f
+            val gap = 6f
+            val rad = 12f
+            val controlsW = if (showSkip) sideW * 2 + playW + gap * 2 + 10f else playW + 8f
+            val tw = (w - x - wp - controlsW).coerceAtLeast(0f)
             val ty = h / 2 - 22f
-            tag(m.app, x, ty + 10f)
+            tag(m.app, x, ty + 10f, maxW = tw)
             label(m.title.ifBlank { "Unknown" }, x, ty + 32f, 15f, p.fg, medium, maxW = tw)
             label(m.artist, x, ty + 49f, 12.5f, p.dim, maxW = tw)
             hit("open", x, 0f, x + tw, h)
-            circleButton("media:play", if (m.playing) Glyph.PAUSE else Glyph.PLAY, w - pad - 20f, h / 2, 20f, true)
+            val bt = (h - btnH) / 2f
+            val bb = bt + btnH
+            val iconSize = 16.5f
+            if (showSkip) {
+                val nextR = w - wp
+                val nextL = nextR - sideW
+                val playR = nextL - gap
+                val playL = playR - playW
+                val prevR = playL - gap
+                val prevL = prevR - sideW
+                keyButton("media:prev", Glyph.PREV, prevL, bt, prevR, bb, rad, iconSize, false, m.canPrev)
+                keyButton("media:play", control, playL, bt, playR, bb, rad, iconSize, true)
+                keyButton("media:next", Glyph.NEXT, nextL, bt, nextR, bb, rad, iconSize, false, m.canNext)
+            } else {
+                keyButton("media:play", control, w - wp - playW, bt, w - wp, bb, rad, iconSize, true)
+            }
             return@frame
         }
+        val tw = w - x - pad
         tag(m.app, x, pad + 10f)
         label(m.title.ifBlank { "Unknown" }, x, pad + 34f, 16f, p.fg, medium, maxW = tw)
         label(m.artist, x, pad + 52f, 13f, p.dim, maxW = tw)
@@ -191,7 +231,7 @@ class WidgetArt(private val context: Context) {
         val mid = x + tw / 2
         val gap = min(52f, tw / 3)
         circleButton("media:prev", Glyph.PREV, mid - gap, by, 17f, false)
-        circleButton("media:play", if (m.playing) Glyph.PAUSE else Glyph.PLAY, mid, by, 20f, true)
+        circleButton("media:play", control, mid, by, 20f, true)
         circleButton("media:next", Glyph.NEXT, mid + gap, by, 17f, false)
     }
 

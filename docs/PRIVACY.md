@@ -26,14 +26,18 @@ events (`SystemEventsProvider`); it does not open connections.
 |---|---|---|---|
 | Notifications (title, text, actions, icons, category, extras) | `IslandNotificationListener` → `NotificationProvider` | Previews, calls, navigation, Live Updates, clock-app timers | Memory only, while the notification exists. Content `PendingIntent`s and actions are held to act on taps |
 | Notification custom layouts (navigation apps) | `NotificationProvider.remoteViewTexts` | Turn text for navigation | Memory only |
-| Media sessions (title, artist, art, position) | `MediaProvider` | Music island | Memory only; art scaled to 320 px in an 8 MB in-memory LRU (`ImageStore`) |
+| Media sessions (token, title, artist, art, position) | `MediaProvider` | Island and music widget | Session content stays in memory. The widget remembers the last player package on disk |
 | Call state; caller from the call notification | `TelecomProvider`, `NotificationProvider` | Call island | Memory only |
 | Calendar instances (title, begin, end) | `CalendarProvider` | Upcoming meetings | Memory only |
 | Battery, Bluetooth headset name and battery, ringer, DND, torch, mic-in-use, network type, screen recording of this app | The other providers | System events | Memory only |
-| Window list: types, bounds, titles; foreground package; status bar node bounds | `IslandAccessibilityService` | Hide under shade, in fullscreen, over security screens; avoid the clock | Memory only. Node text is never read |
+| Window types, bounds, titles, foreground package and status bar node bounds | `IslandAccessibilityService` | Apply shade and fullscreen settings, hide on security screens and avoid the clock | Memory only. Node text is never read |
 | Installed apps (labels, icons) | `AppInfo` (`QUERY_ALL_PACKAGES`) | App names and icons; app filter list | Labels in memory; icons in the in-memory LRU |
 
 The quick-reply text typed in `ReplyActivity` is handed to the messaging app's `RemoteInput` and not stored.
+
+When Bluetooth popups and battery levels are enabled, the app can query a paired realme Buds Air6 Pro over
+Bluetooth for the left bud, case and right bud percentages. The read also runs on preview. It never starts
+pairing or changes headset settings.
 
 ## What is stored on the device
 All in the app's private data directory.
@@ -41,6 +45,7 @@ All in the app's private data directory.
 | Store | File | Contents | Retention |
 |---|---|---|---|
 | DataStore | `files/datastore/island_settings.preferences_pb` | `IslandSettings` as one JSON string | Until changed, reset (Reset screen) or uninstall |
+| Widget preferences | `shared_prefs/widgets.xml` | Last music app package name | Until another player replaces it, app data is cleared or the app is uninstalled |
 | Room `app_rules` | `databases/island.db` | Package name + allowed/blocked flags | Until cleared (Reset screen) or uninstall |
 | Room `timers` | same | Label you typed, duration, state, end times, boot count | Until you delete the timer |
 | Room `stopwatch`, `laps` | same | Times only | Until reset |

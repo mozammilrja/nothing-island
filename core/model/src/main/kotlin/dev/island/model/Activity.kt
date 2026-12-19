@@ -56,7 +56,7 @@ data class PriorityOrder(val order: List<PriorityClass> = PriorityClass.entries.
 
 /** Monochrome glyphs the renderer knows how to draw. */
 enum class Glyph {
-    PHONE, PHONE_END, PHONE_MISSED, TIMER, STOPWATCH, PLAY, PAUSE, PREV, NEXT, CLOSE, PLUS,
+    PHONE, PHONE_END, PHONE_MISSED, TIMER, STOPWATCH, PLAY, PAUSE, PLAY_PAUSE, PREV, NEXT, CLOSE, PLUS,
     BELL, BELL_OFF, VIBRATE, MOON, LOCK, UNLOCK, BOLT, BATTERY, LEAF, THERMOMETER,
     HEADPHONES, BLUETOOTH, SPEAKER, WIFI, WIFI_OFF, FLASHLIGHT, MIC, SCREEN_RECORD,
     NAV_ARROW, CALENDAR, DOWNLOAD, CHECK, ERROR, FINGERPRINT, REPLY, MESSAGE, APP,
@@ -111,6 +111,8 @@ data class MediaPayload(
     val canSeek: Boolean,
     val canSkipPrev: Boolean,
     val canSkipNext: Boolean,
+    /** Media-button-only sessions do not say whether they are playing or paused. */
+    val playbackKnown: Boolean = true,
 ) {
     fun positionNow(nowElapsed: Long): Long {
         var p = positionMs

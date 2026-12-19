@@ -95,7 +95,7 @@ data class IslandSettings(
     val reducedMotion: Boolean = false,
     val bounciness: Float = 0.3f,
     val animationSpeed: Float = 1f,
-    val waveformStyle: WaveformStyle = WaveformStyle.DOTS,
+    val waveformStyle: WaveformStyle = WaveformStyle.BARS,
     val expandedTimeoutSec: Int = 8,
     // Gestures
     val gestures: Map<Gesture, GestureAction> = DEFAULT_GESTURES,

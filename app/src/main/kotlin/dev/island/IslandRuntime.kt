@@ -164,6 +164,7 @@ class IslandRuntime @Inject constructor(
         }
         s.launch(Dispatchers.IO) { applySmsDefaultOff() }
         telecom.notificationShowsCall = { notifications.hasCallNotification() }
+        media.notificationIntent = { pkg, token -> IslandNotificationListener.instance?.mediaIntent(pkg, token) }
         system.onInterruptionFilter = { notifications.interruptionFilter = it }
         timers.openTimers = MainActivity.pendingIntent(context, MainActivity.ROUTE_TIMER)
         listenerComponent = ComponentName(context, IslandNotificationListener::class.java)
@@ -256,7 +257,7 @@ class IslandRuntime @Inject constructor(
         // Resting island (nothing showing): tap reopens recent music, swipe down opens the shade as the status bar would.
         if (target == null && st.mode == IslandMode.IDLE) {
             return when (g) {
-                Gesture.TAP -> media.sessionPackage?.let { openPlayer(it, media.sessionIntent(it)) }
+                Gesture.TAP -> media.sessionPackage?.let { openPlayer(it, media.sessionIntent()) }
                 Gesture.SWIPE_DOWN -> HostEffect.OpenShade
                 else -> null
             }
@@ -282,7 +283,11 @@ class IslandRuntime @Inject constructor(
             }
             GestureAction.NEXT -> { o.intent(UserIntent.Next); null }
             GestureAction.PREVIOUS -> { o.intent(UserIntent.Previous); null }
-            GestureAction.PLAY_PAUSE -> media.onAction("media:", "media:play").let { null }
+            GestureAction.PLAY_PAUSE -> {
+                val player = target?.takeIf { it.type == ActivityType.MEDIA }?.id ?: "media:"
+                media.onAction(player, "media:play")
+                null
+            }
             GestureAction.SHOW_STACK -> { o.intent(UserIntent.ShowStack); null }
             GestureAction.MINIMIZE -> { o.intent(UserIntent.Minimize); null }
         }

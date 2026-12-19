@@ -36,7 +36,7 @@ data class EngineSettings(
     val redactOnLockScreen: Boolean = true,
     val privacyMode: Boolean = false,
     val showOnLockScreen: Boolean = true,
-    /** In landscape or fullscreen apps, still show calls and transient alerts. */
+    /** Allow alerts and landscape player controls when an app hides the status bar. */
     val alertsOverFullscreen: Boolean = true,
     /** Hide while the notification shade is open; otherwise the island stays above it. */
     val hideInShade: Boolean = false,
@@ -226,6 +226,7 @@ class Orchestrator(
     private fun visiblePersistent(): List<IslandActivity> =
         persistent.values.flatten()
             .filter { it.type !in settings.disabledTypes }
+            .filter { !env.landscape || env.statusBarVisible || it.type == ActivityType.MEDIA || it.type == ActivityType.INCOMING_CALL }
             .withIndex()
             .sortedWith(compareBy({ rank(it.value) }, { it.index }))
             .map { it.value }
@@ -251,10 +252,9 @@ class Orchestrator(
                 return@run base.copy(mode = IslandMode.INTERACTIVE, primary = incoming, expanded = true)
             }
 
-            val restricted = env.landscape || !env.statusBarVisible
-            val reason = if (env.landscape) HideReason.LANDSCAPE else HideReason.FULLSCREEN
+            val fullscreen = !env.statusBarVisible
             val cur = current
-            if (cur != null && (!restricted || settings.alertsOverFullscreen)) {
+            if (cur != null && (!fullscreen || settings.alertsOverFullscreen)) {
                 val mode = when (cur.type) {
                     ActivityType.NOTIFICATION -> IslandMode.NOTIFICATION
                     ActivityType.CHARGING -> IslandMode.CHARGING
@@ -268,7 +268,9 @@ class Orchestrator(
                     queued = queue.size,
                 )
             }
-            if (restricted) return@run hidden(reason)
+            if (fullscreen && !(env.landscape && settings.alertsOverFullscreen && all.isNotEmpty())) {
+                return@run hidden(HideReason.FULLSCREEN)
+            }
 
             if (showingStack && all.size > 2) {
                 return@run base.copy(mode = IslandMode.EXPANDED, primary = all.first(), showingStack = true, expanded = true)

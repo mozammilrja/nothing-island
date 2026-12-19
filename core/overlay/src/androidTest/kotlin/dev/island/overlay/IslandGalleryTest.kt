@@ -174,7 +174,13 @@ class IslandGalleryTest {
         three("music", "playing", media)
         three("music", "paused", mediaPaused)
         three("music", "long_text", mediaLong)
-        out += Shot("music", "playing_bars_waveform", "Bars waveform style", IslandUiState(mode = IslandMode.COMPACT, primary = media), RenderConfig(waveform = WaveformStyle.BARS))
+        out += Shot("music", "playing_dots_waveform", "Dots waveform style", IslandUiState(mode = IslandMode.COMPACT, primary = media), RenderConfig(waveform = WaveformStyle.DOTS))
+        val video = mediaPaused.copy(id = "media:video:1", appName = "Video", title = "Playback controls",
+            subtitle = "", imageKey = null, media = mediaPaused.media!!.copy(playbackKnown = false, durationMs = 0))
+        out += Shot("music", "buttons_only", "Media buttons without a reported playback state",
+            IslandUiState(mode = IslandMode.INTERACTIVE, primary = video, expanded = true))
+        out += Shot("music", "landscape_dual", "Landscape media with a second player",
+            IslandUiState(mode = IslandMode.DUAL, primary = media, secondary = video, landscape = true))
         out += Shot("music", "no_progress", "Expanded without progress bar", IslandUiState(mode = IslandMode.EXPANDED, primary = media, expanded = true), RenderConfig(showProgress = false))
 
         out += Shot("notifications", "message", "Message preview", IslandUiState(mode = IslandMode.NOTIFICATION, primary = note, expanded = true))
@@ -289,7 +295,7 @@ class IslandGalleryTest {
         out += Shot("options", "reduced_motion_charging", "Reduced motion: charging (static)", IslandUiState(mode = IslandMode.CHARGING, primary = charging), RenderConfig(reducedMotion = true))
         out += Shot("options", "reduced_motion_call", "Reduced motion: incoming call (static ring)", IslandUiState(mode = IslandMode.INTERACTIVE, primary = incoming, expanded = true), RenderConfig(reducedMotion = true))
         out += Shot("options", "wide_margin", "Expanded margin 24 dp", IslandUiState(mode = IslandMode.NOTIFICATION, primary = note, expanded = true), RenderConfig(expandedMarginDp = 24))
-        out += Shot("options", "landscape", "Landscape (alerts only)", IslandUiState(mode = IslandMode.NOTIFICATION, primary = noteShort, expanded = true, landscape = true))
+        out += Shot("options", "landscape", "Landscape notification", IslandUiState(mode = IslandMode.NOTIFICATION, primary = noteShort, expanded = true, landscape = true))
         return out
     }
 
@@ -306,7 +312,7 @@ class IslandGalleryTest {
                 val v = IslandRenderer(ctx, images)
                 v.screenSpace = false
                 v.config = shot.config
-                v.geometry = if (shot.state.landscape) CutoutGeometry(62.25f, 540.25f, 29.25f, 2412, w, true) else geometry
+                v.geometry = if (shot.state.landscape) CutoutGeometry(1206f, 0f, 0f, 2412, w, false) else geometry
                 v.maxHalfWidth = 226.7f
                 // Measured on the phone: clock ends at x=147, icons start at x=781 (camera at 540).
                 v.maxLeftWidth = 540.25f - 147f - 16f

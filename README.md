@@ -5,8 +5,12 @@ Independent project; not affiliated with Nothing Technology Limited or Apple Inc
 
 The island shows music, calls, timers and stopwatch, notifications with actions and quick reply, navigation,
 Android Live Updates, downloads, meetings, countdowns, charging, Bluetooth and system events. It morphs between
-idle, compact, dual, expanded and interactive layouts with spring motion, and it hides under the notification shade,
-in landscape, in fullscreen apps and over security screens.
+idle, compact, dual, expanded and interactive layouts with spring motion.
+
+When two players have separate Android media sessions, long-press the main pill or tap the smaller bubble to
+control that player. Tap its artwork to reopen it. In landscape, the island sits at the top centre of the screen.
+**Show over fullscreen apps** keeps alerts and landscape player controls available over videos and games.
+The island hides on security screens. Hiding under the notification shade is optional.
 
 ## Build
 

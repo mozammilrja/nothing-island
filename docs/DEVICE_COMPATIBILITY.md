@@ -17,8 +17,8 @@ No other phone, Android version, OEM skin, tablet or foldable has been tested. T
 2. Otherwise `displayCutout.boundingRectTop`.
 3. Otherwise a fallback: centred horizontally, 14 dp from the top, 10 dp radius, with `detected = false`.
 
-Width and height are taken as the short and long sides of `maximumWindowMetrics`, so geometry is always computed
-for portrait. The user's calibration is applied on top:
+Portrait uses the short side of `maximumWindowMetrics` as the width and the long side as the height.
+The user's calibration applies in portrait.
 - `offsetX` / `offsetY` (pixels) always shift the centre.
 - With "Automatic" off and `manualRadius > 0`, `manualCenterX/Y` and `manualRadius` replace the detected values.
 
@@ -27,16 +27,16 @@ shows "Camera cutout detected" as a status row.
 
 ## Sizing
 `IslandRenderer` sizes the island in "Apple points" scaled to the phone: `pt = shortSide / 393 * sizeScale`.
-- Height: `max(37.33 pt, cutout diameter + 8 dp)`, so a large camera hole is always covered.
-- Resting pill: 126 pt wide. Compact activities: 200 pt, or 220 pt for charging, battery, Bluetooth, system,
-  missed call, auth and navigation.
-- Expanded: `min(screenWidth - 2 * expandedMarginDp, 420 dp)` wide.
-- Top gap: 11.33 pt, moved up or down so the camera hole never peeks out of the pill.
+- In portrait the 37.33 pt pill stays centred on the camera. Its height adjusts to keep a 6 dp top gap where
+  possible and a minimum 4 dp rim around the lens.
+- The resting pill is 126 pt wide. Compact media uses 196 pt in portrait and 126 pt in landscape.
+  Other compact activities use 200 or 220 pt before status bar limits.
+- Expanded cards use the available width after side margins, up to 480 dp.
 
 ## Status bar clearance
-On each window change the service finds the status bar window (a `TYPE_SYSTEM` window at the top, 1-400 px tall,
+In portrait the service finds the status bar window (a `TYPE_SYSTEM` window at the top, 1-400 px tall,
 at least half the screen wide) and walks up to 300 of its accessibility nodes, reading bounds only. Views wholly
-left or right of the camera mark how far a compact island may grow (`maxHalfWidth`, minus a 6 dp margin). In DUAL
+left or right of the camera mark how far a compact island may grow (`maxHalfWidth`, minus an 8 dp margin). In DUAL
 mode the main pill narrows further to leave room for the bubble. If the status bar root cannot be read, the last limit is
 kept (no limit until one has been measured). Expanded layouts are not limited; they cover the status bar while open.
 
@@ -49,8 +49,9 @@ kept (no limit until one has been measured). Expanded layouts are not limited; t
 | Security screens | Foreground package in `SECURE_PACKAGES` or a system window title containing `BiometricPrompt`, `Bouncer` or `Biometric` |
 | Lock | `KeyguardManager.isKeyguardLocked`, re-read on every window event |
 
-In landscape the island is centred on the screen 8 dp from the top instead of on the camera; it only appears there
-for alerts when "alerts over fullscreen" is on.
+Landscape uses the long side as the width. The pill and bubble sit together at the centre of the wide edge,
+4 scaled dp below the top, clear of the side camera. With the status bar visible, all ordinary activities
+are available. **Show over fullscreen apps** keeps alerts and landscape media visible when the bar disappears.
 
 ## Not handled
 - **No cutout / under-display camera**: the fallback geometry is used; the user must calibrate. Not tested.

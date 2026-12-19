@@ -38,7 +38,7 @@ data class RenderConfig(
     val reducedMotion: Boolean = false,
     val bounciness: Float = 0.3f,
     val speed: Float = 1f,
-    val waveform: WaveformStyle = WaveformStyle.DOTS,
+    val waveform: WaveformStyle = WaveformStyle.BARS,
     val showArt: Boolean = true,
     val showProgress: Boolean = true,
     val showActions: Boolean = true,

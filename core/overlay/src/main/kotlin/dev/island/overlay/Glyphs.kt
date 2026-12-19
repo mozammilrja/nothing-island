@@ -61,6 +61,13 @@ class Glyphs {
                 c.drawLine(x + s * 0.62f, y - s * 0.62f, x + s * 0.8f, y - s * 0.8f, stroke)
             }
             Glyph.PLAY -> poly(c, x - s * 0.55f, y - s * 0.85f, x + s * 0.85f, y, x - s * 0.55f, y + s * 0.85f)
+            Glyph.PLAY_PAUSE -> {
+                poly(c, x - s, y - s * 0.7f, x + s * 0.05f, y, x - s, y + s * 0.7f)
+                for (i in 0..1) {
+                    val l = x + s * (0.23f + i * 0.47f)
+                    c.drawRoundRect(l, y - s * 0.7f, l + s * 0.3f, y + s * 0.7f, s * 0.08f, s * 0.08f, fill)
+                }
+            }
             Glyph.PAUSE -> {
                 c.drawRoundRect(x - s * 0.7f, y - s * 0.8f, x - s * 0.2f, y + s * 0.8f, s * 0.12f, s * 0.12f, fill)
                 c.drawRoundRect(x + s * 0.2f, y - s * 0.8f, x + s * 0.7f, y + s * 0.8f, s * 0.12f, s * 0.12f, fill)

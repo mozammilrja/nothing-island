@@ -186,6 +186,8 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         val b = metrics.bounds
         val w = minOf(b.width(), b.height())
         val h = maxOf(b.width(), b.height())
+        // The camera is on a side edge after rotation. Centre the island on the wide top edge.
+        if (isLandscape()) return CutoutGeometry(h / 2f, 0f, 0f, h, w, false)
         val cutout = metrics.windowInsets.displayCutout
         val p = cutout?.cutoutPath
         val top = cutout?.boundingRectTop
@@ -339,28 +341,42 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         var shade = false
         var secure = false
         val dm = resources.displayMetrics
-        val sw = minOf(dm.widthPixels, dm.heightPixels)
-        val sh = maxOf(dm.widthPixels, dm.heightPixels)
+        val landscape = isLandscape()
+        val short = minOf(dm.widthPixels, dm.heightPixels)
+        val long = maxOf(dm.widthPixels, dm.heightPixels)
+        val sw = if (landscape) long else short
+        val sh = if (landscape) short else long
         for (w in ws) {
             if (w.type == AccessibilityWindowInfo.TYPE_SYSTEM) {
                 w.getBoundsInScreen(r)
                 val title = w.title?.toString().orEmpty()
                 if (SECURE_TITLES.any { title.contains(it, ignoreCase = true) }) secure = true
                 if (r.top > 0 || r.width() < sw / 2) continue
-                if (r.height() in 1..400) { bar = true; measureStatusBar(w, r) }
+                if (r.height() in 1..400) {
+                    bar = true
+                    if (!landscape) measureStatusBar(w, r)
+                }
                 if (r.height() > sh / 2) shade = true
             }
         }
         // The lock screen and the pulled-down shade are one full-height system window that draws its own status
         // bar row, so the status bar counts as visible (otherwise the island hid on the lock screen until unlock).
         if (shade) bar = true
+        val locked = keyguard().isKeyguardLocked
         val fg = ws.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isActive }
         val fgPkg = runCatching { fg?.root?.packageName?.toString() }.getOrNull() ?: foregroundPkg
-        if (fgPkg != null && SECURE_PACKAGES.contains(fgPkg)) secure = true
+        val visiblePkgs = if (shade || locked) emptySet() else buildSet {
+            fgPkg?.let { add(it) }
+            for (w in ws) {
+                if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION && w.isInPictureInPictureMode) {
+                    runCatching { w.root?.packageName?.toString() }.getOrNull()?.let { add(it) }
+                }
+            }
+        }
+        runtime.media.setVisiblePackages(visiblePkgs)
+        if (!shade && !locked && fgPkg != null && SECURE_PACKAGES.contains(fgPkg)) secure = true
         val e = runtime.environment()
-        val landscape = isLandscape()
         // Broadcasts can be missed while the process starts, so re-read lock state on every window change.
-        val locked = keyguard().isKeyguardLocked
         val next = e.copy(statusBarVisible = bar, shadeOpen = shade, secureScreen = secure, landscape = landscape, locked = locked)
         if (next != e) runtime.setEnvironment(next)
     }

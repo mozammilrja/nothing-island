@@ -42,7 +42,7 @@ All are Hilt `@Singleton`s with an `@Inject constructor`, and each reads `Settin
 honour its own switches.
 
 ## Rules
-- **Ids.** Every activity id starts with `"<provider id>:"` (for example `media:com.spotify.music`,
+- **Ids.** Every activity id starts with `"<provider id>:"` (for example `media:com.spotify.music:42`,
   `timer:t:3`). `IslandRuntime` routes taps and actions to the first provider whose `owns()` returns true. Choose
   an id that is not a prefix of another provider's id. Source names for `setPersistent` are free-form.
 - **Main thread.** Register callbacks on the main looper or post results to it. Do IO on `Dispatchers.IO` or an
@@ -68,6 +68,8 @@ Buttons are `ActivityAction(id, label, style, glyph, needsInput)` on the activit
 - Return `NeedsInput` to open the quick-reply dialog; the text comes back through a second `onAction` call
   with `input` set.
 - Media zones arrive as action ids `media:play`, `media:prev`, `media:next`, `seek:<0..1>`.
+  `MediaSessions` assigns a stable activity id to each live session token, including multiple sessions from
+  one package. Pass that id through on every targeted action. An expired id cannot control a different session.
 
 `openIntent(activityId)` is what a plain tap opens (gesture `OPEN_APP`). If it returns null the runtime falls back
 to launching `packageName`, then to expanding.

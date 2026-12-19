@@ -114,11 +114,12 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
      */
     private val h0 get(): Float {
         val apple = 37.33f * pt
-        if (state.landscape || geometry.cy <= 0f) return max(apple, 2 * geometry.r + dp(8f))
+        if (state.landscape) return min(apple, dp(36f))
+        if (geometry.cy <= 0f) return max(apple, 2 * geometry.r + dp(8f))
         val withGap = 2 * (geometry.cy - dp(MIN_TOP_GAP))
         return max(min(apple, withGap), 2 * geometry.r + dp(8f))
     }
-    private val top get() = if (state.landscape) dp(8f) else geometry.cy - h0 / 2
+    private val top get() = if (state.landscape) dp(4f) else geometry.cy - h0 / 2
     private val cy get() = top + h0 / 2
     private val cx get() = if (state.landscape) geometry.screenW / 2f else geometry.cx
 
@@ -172,7 +173,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
     fun render(next: IslandUiState) {
         val old = state
         // Coming back from a dark screen: appear at full size at once; growing from a dot would only look slow.
-        if (old.mode == IslandMode.HIDDEN && old.hideReason == HideReason.SCREEN_OFF && next.mode != IslandMode.HIDDEN) {
+        if (old.landscape != next.landscape ||
+            (old.mode == IslandMode.HIDDEN && old.hideReason == HideReason.SCREEN_OFF && next.mode != IslandMode.HIDDEN)) {
             show(next)
             return
         }
@@ -291,6 +293,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
 
     private fun compactSide(a: IslandActivity?): Float = maxOf(pillSide, when (a?.type) {
         null -> 0f
+        ActivityType.MEDIA -> if (state.landscape) pillSide else (196f * pt - h0) / 2
         ActivityType.CHARGING, ActivityType.BATTERY, ActivityType.BLUETOOTH, ActivityType.SYSTEM,
         ActivityType.AUTH -> if (isUnlockAnim(a)) 0f else (220f * pt - h0) / 2
         ActivityType.MISSED_CALL, ActivityType.NAVIGATION -> (220f * pt - h0) / 2
@@ -335,7 +338,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         }
         val hasBubble = (s.mode == IslandMode.DUAL || s.mode == IslandMode.MULTIPLE) && s.secondary != null
         if (!hasBubble) return main to RectF(main.right, cy, main.right, cy)
-        val gap = dp(6f)
+        val gap = dp(5f)
         if (!s.expanded && !s.showingStack && !s.landscape) {
             // Split island: the main pill ends just past the camera and grows to the left, where the status bar has
             // more room; its content all sits left of the camera. The bubble goes right of the camera.
@@ -386,7 +389,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
             canvas.drawRoundRect(cur, rad, rad, surfacePaint)
             // A light card gets a small black ring just around the lens (not a whole pill), so the camera looks
             // intentional without covering the text beside or below it.
-            if (pal.light) {
+            if (pal.light && !state.landscape) {
                 val r = if (geometry.r > 0f) geometry.r + dp(2.5f) else h0 / 2 - dp(4f)
                 canvas.drawCircle(cx, cy, r, black)
             }
@@ -526,11 +529,12 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         // Icons scale with the pill: on phones whose camera sits near the top the pill is thinner, and a fixed
         // inset would shrink the icon to a dot.
         val glyphSize = max(h0 - dp(20f), h0 * 0.42f)
-        val artSize = max(h0 - dp(16f), h0 * 0.55f)
+        val artSize = h0 * 0.64f
         when (a.type) {
             ActivityType.MEDIA -> {
                 drawLeading(c, a, cur.left + h0 / 2, artSize, alpha, s)
-                drawWave(c, rightX - dp(24f), cy, dp(24f), dp(16f), a.media?.playing == true, accentOf(a), alpha)
+                val width = min(dp(24f), h0 * 0.61f)
+                drawWave(c, rightX - width, cy, width, h0 * 0.43f, a.media?.playing == true, accentOf(a), alpha)
             }
             ActivityType.CHARGING, ActivityType.BATTERY -> {
                 glyphs.draw(c, a.glyph ?: Glyph.BOLT, leadX - dp(4f), cy, glyphSize, accentOf(a), alpha)
@@ -608,7 +612,9 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         val s = curBubble.height() - dp(14f)
         when {
             a.type == ActivityType.MEDIA -> {
-                drawArt(c, a.imageKey?.let { images.image(it) }, a.iconKey, RectF(x - s / 2, y - s / 2, x + s / 2, y + s / 2), s / 2, alpha)
+                val size = curBubble.height() * 0.65f
+                drawArt(c, a.imageKey?.let { images.image(it) }, a.iconKey,
+                    RectF(x - size / 2, y - size / 2, x + size / 2, y + size / 2), size * 0.28f, alpha)
             }
             a.chrono != null -> {
                 val p = a.chrono!!.progress(SystemClock.elapsedRealtime())
@@ -1011,8 +1017,9 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         if (config.showArt) drawArt(c, a.imageKey?.let { images.image(it) }, a.iconKey, art, dp(14f), alpha)
         val tx = if (config.showArt) art.right + dp(14f) else cur.left + padX
         val tw = cur.right - padX - tx
-        txt(c, a.title, tx, art.centerY() - dp(3f), 17f, ink, alpha, medium, maxW = tw)
-        txt(c, a.subtitle, tx, art.centerY() + dp(18f), 15f, body, alpha, regular, maxW = tw)
+        val titleY = art.centerY() + if (a.subtitle.isBlank()) dp(6f) else -dp(3f)
+        txt(c, a.title, tx, titleY, 17f, ink, alpha, medium, maxW = tw)
+        txt(c, a.subtitle, tx, art.centerY() + dp(18f), 15f, gray, alpha, regular, maxW = tw)
         var y = art.bottom + dp(22f)
         if (config.showProgress && m.durationMs > 0) {
             val pos = m.positionNow(SystemClock.elapsedRealtime())
@@ -1033,7 +1040,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         val x0 = x1 - dp(84f); val x2 = x1 + dp(84f)
         val g = dp(26f)
         glyphs.draw(c, Glyph.PREV, x0, y, g, if (m.canSkipPrev) ink else gray, alpha)
-        glyphs.draw(c, if (m.playing) Glyph.PAUSE else Glyph.PLAY, x1, y, g * 1.25f, ink, alpha)
+        val control = if (!m.playbackKnown) Glyph.PLAY_PAUSE else if (m.playing) Glyph.PAUSE else Glyph.PLAY
+        glyphs.draw(c, control, x1, y, g * 1.25f, ink, alpha)
         glyphs.draw(c, Glyph.NEXT, x2, y, g, if (m.canSkipNext) ink else gray, alpha)
         if (active) {
             val hz = dp(30f)
@@ -1271,7 +1279,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
             z.id == "body" -> describe(state)
             z.id == "bubble" -> "Switch to " + (a?.let { it.title.ifBlank { it.appName } } ?: "other activity")
             z.id == "error" -> "Island needs attention. Open troubleshooting"
-            z.id == "media:play" -> if (a?.media?.playing == true) "Pause" else "Play"
+            z.id == "media:play" -> if (a?.media?.playbackKnown == false) "Play or pause" else if (a?.media?.playing == true) "Pause" else "Play"
             z.id == "media:prev" -> "Previous track"
             z.id == "media:next" -> "Next track"
             z.id.startsWith("stack:") -> listOfNotNull(a?.appName?.takeIf { it.isNotBlank() }, a?.title, a?.let { trailingText(it) }).joinToString(", ")

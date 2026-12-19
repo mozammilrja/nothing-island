@@ -3,9 +3,15 @@ package dev.island.ui.screens
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,143 +19,459 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.island.designsystem.SwitchRow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.island.AppViewModel
 import dev.island.designsystem.IslandScreen
-import dev.island.designsystem.PillButton
 import dev.island.designsystem.RowCard
+import dev.island.designsystem.SwitchRow
 import dev.island.designsystem.section
-import dev.island.widgets.BatteryWidget
-import dev.island.widgets.CountdownWidget
-import dev.island.widgets.MusicWidget
-import dev.island.widgets.TimerWidget
-import dev.island.widgets.WidgetArt
+import dev.island.model.ThemeMode
+import dev.island.model.ThemeResolver
+import dev.island.model.WidgetCategory
+import dev.island.model.WidgetCollection
+import dev.island.model.WidgetKind
+import dev.island.model.WidgetSizePreset
+import dev.island.model.WidgetStyleConfig
+import dev.island.widgets.WidgetPalette
+import dev.island.widgets.WidgetProviderRegistry
+import dev.island.widgets.WidgetRendererHub
+import dev.island.widgets.WidgetSnapshot
 
-private class WidgetInfo(val title: String, val text: String, val cls: Class<*>, val w: Float, val h: Float, val draw: (WidgetArt) -> WidgetArt.Frame)
-
-/** Shows each home-screen widget as it will look and adds it with the system's "Add to home screen" dialog. */
+/**
+ * Widget Studio: built-in gallery, design collections, live configurator, installed widget manager,
+ * and Smart Context configuration across all 40 Nothing Island widgets.
+ */
 @Composable
-fun WidgetsScreen(vm: dev.island.AppViewModel) {
+fun WidgetsScreen(
+    vm: AppViewModel,
+    onCustomize: (WidgetKind, Int?) -> Unit = { _, _ -> },
+    studioVm: WidgetStudioViewModel = hiltViewModel(),
+) {
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val studio by studioVm.studio.collectAsStateWithLifecycle()
+    val placed by studioVm.placed.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) { studioVm.refreshLive() }
+    LifecycleResumeEffect(Unit) {
+        studioVm.refreshPlaced()
+        onPauseOrDispose { }
+    }
+
+    WidgetStudioContent(
+        studio = studio,
+        themeMode = settings?.themeMode ?: ThemeMode.SYSTEM,
+        placed = placed,
+        timerLockScreenCard = settings?.timerLockScreenCard == true,
+        onToggleLockScreenTimer = { on -> vm.update { it.copy(timerLockScreenCard = on) } },
+        onApplyCollectionToAll = studioVm::applyCollectionToAll,
+        onToggleFavorite = studioVm::toggleFavorite,
+        onCustomize = onCustomize,
+    )
+}
+
+@Composable
+internal fun WidgetStudioContent(
+    studio: dev.island.model.WidgetStudioState,
+    placed: List<PlacedWidgetItem>,
+    timerLockScreenCard: Boolean,
+    onToggleLockScreenTimer: (Boolean) -> Unit,
+    onApplyCollectionToAll: (WidgetCollection) -> Unit,
+    onToggleFavorite: (WidgetKind) -> Unit,
+    onCustomize: (WidgetKind, Int?) -> Unit,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+) {
     val context = LocalContext.current
-    val dark = LocalConfiguration.current.uiMode // redraw when the theme changes
+    val dark = ThemeResolver.isDark(themeMode, isSystemInDarkTheme())
     val manager = remember { AppWidgetManager.getInstance(context) }
     val canPin = remember { manager.isRequestPinAppWidgetSupported }
-    val widgets = remember(dark) {
-        listOf(
-            WidgetInfo("Music", "Artwork and controls for whatever is playing, in any music app", MusicWidget::class.java, 320f, 150f) {
-                it.music(320f, 150f, WidgetArt.Music("Music app", "Song title", "Artist", null, true, 0.4f, true, true))
-            },
-            WidgetInfo("Battery", "Dot ring with your battery level and time to full", BatteryWidget::class.java, 160f, 160f) {
-                it.battery(160f, 160f, WidgetArt.Battery(76, true, "Full in 48m"))
-            },
-            WidgetInfo("Timer", "Your running timer, from this app or your clock app. Quick 1, 5 and 10 minute timers when none runs", TimerWidget::class.java, 160f, 160f) {
-                it.timer(160f, 160f, null).first
-            },
-            WidgetInfo("Countdown", "Days left to your next countdown", CountdownWidget::class.java, 160f, 160f) {
-                it.countdown(160f, 160f, WidgetArt.Countdown("Holiday", "12", "DAYS", "Dec 30, 2026"))
-            },
-            WidgetInfo("Clock", "Time and date in big dot-matrix digits", dev.island.widgets.ClockWidget::class.java, 320f, 150f) {
-                it.clock(320f, 150f, WidgetArt.Clock("10:42", "Fri 18 Dec", null))
-            },
-            WidgetInfo("Dot dial", "An analogue clock made of dots", dev.island.widgets.DialWidget::class.java, 160f, 160f) {
-                it.dial(160f, 160f, WidgetArt.Dial(10, 10, "FRI 18"))
-            },
-            WidgetInfo("Calendar", "This month with today in red. Wide: your next event too", dev.island.widgets.CalendarWidget::class.java, 320f, 160f) {
-                it.month(320f, 160f, WidgetArt.Month("December", listOf("M","T","W","T","F","S","S"), 1, 31, 18, "Team lunch\nToday · 1:00 pm"))
-            },
-            WidgetInfo("Stopwatch", "Start, pause, lap and reset from the home screen", dev.island.widgets.StopwatchWidget::class.java, 160f, 160f) {
-                it.stopwatch(160f, 160f, WidgetArt.Stopwatch(83_000, true), drawTime = true).first
-            },
-            WidgetInfo("Storage", "Used space as 100 dots, with free space", dev.island.widgets.StorageWidget::class.java, 160f, 160f) {
-                it.storage(160f, 160f, WidgetArt.Storage(0.62f, "48 GB", "128 GB"))
-            },
-        )
+    val hub = remember(context) { WidgetRendererHub(context) }
+    val previewSnap = remember { WidgetSnapshot.studioPreview() }
+
+    var search by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf(WidgetCategory.ALL) }
+    var favoritesOnly by remember { mutableStateOf(false) }
+    var appliedCollection by remember { mutableStateOf<WidgetCollection?>(null) }
+
+    val filtered = remember(search, selectedCategory, favoritesOnly, studio.favorites) {
+        val q = search.trim().lowercase()
+        WidgetKind.entries.filter { kind ->
+            val catOk = selectedCategory == WidgetCategory.ALL || kind.category == selectedCategory
+            val favOk = !favoritesOnly || studio.isFavorite(kind)
+            val textOk = q.isEmpty() || kind.title.lowercase().contains(q) ||
+                kind.description.lowercase().contains(q) ||
+                kind.category.label.lowercase().contains(q)
+            catOk && favOk && textOk
+        }
     }
-    // Re-read which widgets are placed whenever the user comes back from the home screen.
-    var placedTick by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) { placedTick++; onPauseOrDispose { } }
-    val placed = remember(placedTick) { widgets.associate { it.title to manager.getAppWidgetIds(ComponentName(context, it.cls)).size } }
-    IslandScreen("Widgets", onBack = null) {
+
+    IslandScreen("Widget Studio", onBack = null) {
         item {
             Text(
-                "Add these to your home screen. They follow your light or dark theme and use the same dot style as the island.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                "${WidgetKind.entries.size} Nothing-grade widgets · ${WidgetCollection.entries.size} design collections",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
-        section("Home screen")
-        widgets.forEach { wi ->
-            item(key = wi.title) {
-                val art = remember(dark) { WidgetArt(context) }
-                val frame = remember(dark) { wi.draw(art) }
+
+        // Featured collections showcase strip with live mini-widget previews
+        section("Featured collections")
+        item {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                WidgetCollection.entries.forEachIndexed { idx, col ->
+                    val showcaseKind = showcaseKindFor(col)
+                    val colStyle = WidgetStyleConfig(
+                        collection = col,
+                        sizePreset = WidgetSizePreset.WIDE_4X2,
+                        transparency = if (col == WidgetCollection.TRANSPARENT) 0.35f else 0f,
+                    )
+                    val previewBitmap = remember(col, dark) {
+                        hub.draw(showcaseKind, 344f, 168f, colStyle, previewSnap, drawChronoTime = true, forceDark = dark).frame.bitmap
+                    }
+                    val palette = remember(col, dark) { WidgetPalette.resolve(context, colStyle, dark) }
+                    val isApplied = appliedCollection == col
+                    val borderColor = if (isApplied) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+
+                    Column(
+                        Modifier
+                            .width(214.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .border(if (isApplied) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(22.dp))
+                            .clickable(role = Role.Button) {
+                                appliedCollection = col
+                                onApplyCollectionToAll(col)
+                            }
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        // Index & color palette telemetry dots
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "%02d · %s".format(idx + 1, col.label.uppercase()),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isApplied) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(Color(palette.bg)).border(0.75.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(Color(palette.fg)).border(0.75.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(Color(palette.accent)))
+                            }
+                        }
+
+                        // Live miniature widget preview inside a recessed tray
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(92.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    if (col == WidgetCollection.TRANSPARENT) Color(0xFF28362E)
+                                    else MaterialTheme.colorScheme.background,
+                                )
+                                .padding(6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                previewBitmap.asImageBitmap(),
+                                contentDescription = "${col.label} preview",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().height(80.dp),
+                            )
+                        }
+
+                        Text(
+                            col.tagline,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+
+                        StudioActionButton(
+                            text = if (isApplied) "Applied ✓" else "Apply to all",
+                            onClick = {
+                                appliedCollection = col
+                                onApplyCollectionToAll(col)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            primary = isApplied,
+                            height = 34.dp,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Search & filters
+        item {
+            Column(
+                modifier = Modifier.padding(top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    leadingIcon = { Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    trailingIcon = {
+                        if (search.isNotEmpty()) {
+                            IconButton(onClick = { search = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    placeholder = { Text("Search ${WidgetKind.entries.size} widgets...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                        focusedBorderColor = MaterialTheme.colorScheme.secondary,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ChipRow(
+                    items = WidgetCategory.entries.map { it to it.label },
+                    selected = selectedCategory,
+                    onSelect = { selectedCategory = it },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StudioActionButton(
+                        text = if (favoritesOnly) "Favorites: ON" else "Favorites",
+                        onClick = { favoritesOnly = !favoritesOnly },
+                        primary = favoritesOnly,
+                        height = 36.dp,
+                    )
+                    StudioActionButton(
+                        text = "Smart Config",
+                        onClick = { onCustomize(WidgetKind.SMART_CONTEXT, null) },
+                        primary = false,
+                        height = 36.dp,
+                    )
+                }
+            }
+        }
+
+        // Installed home screen widgets management
+        if (placed.isNotEmpty()) {
+            section("Installed on home screen (${placed.size})")
+            item {
+                RowCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        placed.forEach { pw ->
+                            val style = studio.configFor(pw.kind, pw.appWidgetId)
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("${pw.kind.title} #${pw.appWidgetId}", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "${style.collection.label} · ${pw.kind.variants[style.variantIndex]}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                StudioActionButton(
+                                    text = "Edit",
+                                    onClick = { onCustomize(pw.kind, pw.appWidgetId) },
+                                    primary = false,
+                                    height = 34.dp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Gallery cards
+        section("Gallery (${filtered.size})")
+        if (filtered.isEmpty()) {
+            item {
+                RowCard {
+                    Text("No widgets match your filter.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        filtered.forEach { kind ->
+            item(key = kind.name) {
+                val style = studio.configFor(kind)
+                val frame = remember(kind, style, dark) {
+                    hub.draw(kind, kind.defaultSize.widthDp, kind.defaultSize.heightDp, style, previewSnap, drawChronoTime = true, forceDark = dark).frame
+                }
+                val placedCount = placed.count { it.kind == kind }
+                val isFav = studio.isFavorite(kind)
                 RowCard {
                     Column {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Image(frame.bitmap.asImageBitmap(), contentDescription = "${wi.title} widget preview",
-                                modifier = Modifier.size(wi.w.dp * 0.8f, wi.h.dp * 0.8f))
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.background)
+                                .clickable(role = Role.Button) { onCustomize(kind, null) }
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val scale = minOf(0.84f, 290f / kind.defaultSize.widthDp)
+                            Image(
+                                frame.bitmap.asImageBitmap(),
+                                contentDescription = "${kind.title} widget preview",
+                                modifier = Modifier.size((kind.defaultSize.widthDp * scale).dp, (kind.defaultSize.heightDp * scale).dp),
+                            )
                         }
                         Spacer(Modifier.height(12.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(wi.title, style = MaterialTheme.typography.titleMedium)
-                                    val n = placed[wi.title] ?: 0
-                                    if (n > 0) Text(if (n == 1) "  ·  On home screen" else "  ·  $n on home screen",
-                                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text(kind.title, style = MaterialTheme.typography.titleMedium)
+                                    if (placedCount > 0) {
+                                        Text(" · $placedCount active", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                                    }
                                 }
-                                Text(wi.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    "${style.collection.label} · ${kind.variants[style.variantIndex]} · ${kind.defaultSize.label}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(kind.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            if (canPin) PillButton("Add", { manager.requestPinAppWidget(ComponentName(context, wi.cls), null, null) }, primary = true)
+                            IconButton(onClick = { onToggleFavorite(kind) }) {
+                                Icon(
+                                    if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    contentDescription = "Favorite ${kind.title}",
+                                    tint = if (isFav) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StudioActionButton(
+                                text = "Customize",
+                                onClick = { onCustomize(kind, null) },
+                                modifier = Modifier.weight(1f),
+                                primary = false,
+                                height = 40.dp,
+                            )
+                            if (canPin) {
+                                StudioActionButton(
+                                    text = "Add to home",
+                                    onClick = {
+                                        manager.requestPinAppWidget(ComponentName(context, WidgetProviderRegistry.providerClass(kind)), null, null)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    primary = true,
+                                    height = 40.dp,
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+
         section("Lock screen")
         item {
-            RowCard {
-                Column {
-                    Text("Nothing OS doesn't allow widgets from other apps on the lock screen. The island shows there instead:",
-                        style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(10.dp))
-                    listOf(
-                        "Island" to "Music, timers, calls and charging around the camera, also when locked",
-                        "Music" to "Android's own media player with your song and controls",
-                    ).forEach { (t, d) ->
-                        Row(Modifier.padding(vertical = 4.dp)) {
-                            Text("•  ", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
-                            Column {
-                                Text(t, style = MaterialTheme.typography.titleSmall)
-                                Text(d, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
+            SwitchRow(
+                "Timer card on lock screen",
+                timerLockScreenCard,
+                onToggleLockScreenTimer,
+                subtitle = "A countdown with Pause, +1 min and Cancel when the phone is locked",
+            )
         }
-        item {
-            SwitchRow("Timer card on lock screen", settings?.timerLockScreenCard == true,
-                { on -> vm.update { it.copy(timerLockScreenCard = on) } },
-                subtitle = "A countdown with Pause, +1 min and Cancel. Android also puts a small timer icon in the status bar while it runs")
-        }
-        if (!canPin) item {
-            Text("Your launcher doesn't support adding from here: long-press the home screen, tap Widgets and find Nothing Island.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
-        }
+    }
+}
+
+private fun showcaseKindFor(col: WidgetCollection): WidgetKind = when (col) {
+    WidgetCollection.NOTHING_CLASSIC -> WidgetKind.CLOCK_DOT_MATRIX
+    WidgetCollection.DOT_MATRIX -> WidgetKind.WEATHER_DOT_ICON
+    WidgetCollection.PURE_MINIMAL -> WidgetKind.CALENDAR_DATE_TYPO
+    WidgetCollection.INDUSTRIAL -> WidgetKind.SYSTEM_CPU
+    WidgetCollection.RETRO_DIGITAL -> WidgetKind.CLOCK_RETRO_DIGITAL
+    WidgetCollection.AMOLED_BLACK -> WidgetKind.ISLAND_DASHBOARD
+    WidgetCollection.MONOCHROME -> WidgetKind.MUSIC_WAVEFORM
+    WidgetCollection.RED_ACCENT -> WidgetKind.PROD_POMODORO
+    WidgetCollection.TRANSPARENT -> WidgetKind.CLOCK_DOT_MATRIX
+    WidgetCollection.FUTURISTIC -> WidgetKind.CLOCK_ORBITAL
+    WidgetCollection.MATERIAL_YOU -> WidgetKind.BATTERY_RING
+}
+
+@Composable
+internal fun StudioActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    height: Dp = 38.dp,
+    paddingValues: PaddingValues = PaddingValues(horizontal = 16.dp),
+) {
+    val shape = RoundedCornerShape(50)
+    val bg = if (primary) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.surfaceContainerHigh
+    val fg = if (primary) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onBackground
+    val borderColor = if (primary) Color.Transparent else MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
+    Box(
+        modifier
+            .height(height)
+            .clip(shape)
+            .background(bg)
+            .then(if (!primary) Modifier.border(1.dp, borderColor, shape) else Modifier)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(paddingValues),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text.uppercase(),
+            style = MaterialTheme.typography.labelMedium,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

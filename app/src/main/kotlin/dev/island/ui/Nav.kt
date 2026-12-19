@@ -81,6 +81,9 @@ object Routes {
     const val DND = "dnd"
     const val PERFORMANCE = "performance"
     const val WIDGETS = "widgets"
+    const val WIDGET_DETAIL = "widget_detail/{kind}/{id}"
+    fun widgetDetail(kind: dev.island.model.WidgetKind, appWidgetId: Int? = null) =
+        "widget_detail/${kind.name}/${appWidgetId ?: -1}"
     const val ACCESSIBILITY = "accessibility"
     const val TROUBLESHOOTING = "troubleshooting"
     const val ABOUT = "about"
@@ -168,7 +171,16 @@ fun IslandNavHost(vm: AppViewModel, onboarded: Boolean, deepLink: String?, onDee
         page(Routes.PERFORMANCE) { PerformanceScreen(vm, back) }
         page(Routes.ACCESSIBILITY) { AccessibilityScreen(vm, back) }
         page(Routes.TROUBLESHOOTING) { TroubleshootingScreen(vm, back, go) }
-        page(Routes.WIDGETS) { WidgetsScreen(vm) }
+        page(Routes.WIDGETS) {
+            WidgetsScreen(vm, onCustomize = { kind, id -> go(Routes.widgetDetail(kind, id)) })
+        }
+        composable(Routes.WIDGET_DETAIL) { entry ->
+            val kind = entry.arguments?.getString("kind").orEmpty()
+            val id = entry.arguments?.getString("id")?.toIntOrNull()?.takeIf { it > 0 }
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                WidgetCustomizerScreen(vm, kind, id, onBack = back)
+            }
+        }
         page(Routes.ABOUT) { AboutScreen(vm, back, go) }
         page(Routes.LICENSES) { LicensesScreen(back) }
         page(Routes.RESET) { ResetScreen(vm, back) }

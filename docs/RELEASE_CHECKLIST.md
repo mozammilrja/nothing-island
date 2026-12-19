@@ -6,7 +6,7 @@
 - [x] Release APK and AAB built (unsigned)
 - [ ] Sign with the release key (`apksigner sign --ks <keystore> app-release-unsigned.apk`); never commit the keystore
 - [ ] Bump `versionCode` / `versionName` in `app/build.gradle.kts`
-- [ ] Smoke test on device: onboarding, grants, idle island, notification, timer ring, music, shade hide, landscape hide
+- [ ] Smoke test onboarding, grants, idle island, notification, timer ring, two players, shade and fullscreen settings in both orientations
 - [ ] Check light and dark themes on every screen
 - [ ] Update FEATURE_MATRIX.md and PROGRESS.md
 - [ ] Store listing: accessibility-service disclosure, privacy policy (no data collected), "not affiliated with Nothing" note

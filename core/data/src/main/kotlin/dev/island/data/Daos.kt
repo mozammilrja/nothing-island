@@ -54,3 +54,23 @@ interface DiagnosticsDao {
     @Query("DELETE FROM diagnostics WHERE id NOT IN (SELECT id FROM diagnostics ORDER BY time DESC LIMIT :keep)") suspend fun keepLatest(keep: Int)
     @Query("DELETE FROM diagnostics") suspend fun clear()
 }
+
+@Dao
+interface HabitDao {
+    @Query("SELECT * FROM habits ORDER BY createdAt, id") fun observeHabits(): Flow<List<HabitEntity>>
+    @Query("SELECT * FROM habits ORDER BY createdAt, id") suspend fun allHabits(): List<HabitEntity>
+    @Insert suspend fun insertHabit(h: HabitEntity): Long
+    @Delete suspend fun deleteHabit(h: HabitEntity)
+    @Query("SELECT * FROM habit_logs WHERE epochDay >= :fromDay") fun observeLogsFrom(fromDay: Long): Flow<List<HabitLogEntity>>
+    @Query("SELECT * FROM habit_logs WHERE epochDay >= :fromDay") suspend fun logsFrom(fromDay: Long): List<HabitLogEntity>
+    @Query("SELECT * FROM habit_logs WHERE habitId = :habitId AND epochDay = :epochDay") suspend fun logFor(habitId: Long, epochDay: Long): HabitLogEntity?
+    @Upsert suspend fun upsertLog(log: HabitLogEntity)
+}
+
+@Dao
+interface DailyStepsDao {
+    @Query("SELECT * FROM daily_steps WHERE epochDay >= :fromDay ORDER BY epochDay") fun observeFrom(fromDay: Long): Flow<List<DailyStepsEntity>>
+    @Query("SELECT * FROM daily_steps WHERE epochDay >= :fromDay ORDER BY epochDay") suspend fun from(fromDay: Long): List<DailyStepsEntity>
+    @Query("SELECT * FROM daily_steps WHERE epochDay = :epochDay") suspend fun forDay(epochDay: Long): DailyStepsEntity?
+    @Upsert suspend fun upsert(entry: DailyStepsEntity)
+}

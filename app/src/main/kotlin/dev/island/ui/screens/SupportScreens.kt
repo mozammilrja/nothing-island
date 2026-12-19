@@ -53,7 +53,7 @@ fun PerformanceScreen(vm: AppViewModel, back: () -> Unit) {
         }
         item { SwitchRow("Unlock animation", s.unlockAnimation, { v -> vm.update { it.copy(unlockAnimation = v) } }, "A padlock opens on the island when you unlock the phone") }
         item { SwitchRow("Hide when the shade is open", s.hideInShade, { v -> vm.update { it.copy(hideInShade = v) } }, "Off: the island stays on top of the notification shade, like on iPhone") }
-        item { SwitchRow("Alerts over fullscreen apps", s.alertsOverFullscreen, { v -> vm.update { it.copy(alertsOverFullscreen = v) } }, "Calls and alerts still appear over videos and games") }
+        item { SwitchRow("Show over fullscreen apps", s.alertsOverFullscreen, { v -> vm.update { it.copy(alertsOverFullscreen = v) } }, "Show alerts and keep player controls available in landscape") }
     }
 }
 

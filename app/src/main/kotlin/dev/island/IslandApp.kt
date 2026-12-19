@@ -14,6 +14,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.HiltAndroidApp
 import dev.island.data.DiagnosticsDao
+import dev.island.widgets.WidgetUpdater
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -27,7 +28,7 @@ class IslandApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        dev.island.widgets.WidgetUpdater.start(this)
+        WidgetUpdater.start(this)
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "diagnostics-prune", ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<DiagnosticsPruneWorker>(1, TimeUnit.DAYS).build(),
@@ -38,6 +39,17 @@ class IslandApp : Application(), Configuration.Provider {
                 .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
                 .build(),
         )
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "widget-refresh", ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<dev.island.widgets.WidgetRefreshWorker>(30, TimeUnit.MINUTES)
+                .setConstraints(androidx.work.Constraints.Builder().setRequiresBatteryNotLow(true).build())
+                .build(),
+        )
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        WidgetUpdater.onConfigurationChanged(newConfig)
     }
 }
 

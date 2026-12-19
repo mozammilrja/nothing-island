@@ -217,6 +217,32 @@ class BluetoothProvider @Inject constructor(
         }
     }
 
+    data class AudioSnapshot(
+        val connected: Boolean,
+        val permissionGranted: Boolean,
+        val name: String,
+        val overallBattery: Int?,
+        val parts: EarbudBattery?,
+        val style: AccessoryStyle,
+    )
+
+    /** Live Bluetooth audio device and battery snapshot for widgets and Smart Widget. */
+    fun currentAudioSnapshot(): AudioSnapshot {
+        if (!hasPermission()) {
+            return AudioSnapshot(false, false, "Bluetooth", null, null, AccessoryStyle.resolve(null, null))
+        }
+        val route = audioRoute() ?: return AudioSnapshot(false, true, "No audio device", null, null, AccessoryStyle.resolve(null, null))
+        val model = route.productName?.toString()?.takeIf { it.isNotBlank() }
+        val address = route.address.takeIf { it.isNotBlank() }
+        val dev = address?.let {
+            runCatching { context.getSystemService(BluetoothManager::class.java).adapter?.getRemoteDevice(it) }.getOrNull()
+        }
+        val info = if (dev != null && isAudio(dev)) device(dev) else Device(model ?: "Bluetooth audio", AccessoryStyle.resolve(model, null))
+        val overall = address?.let { batteryLevels[it] }
+        val budParts = if (address != null && address == lastAddress) components else null
+        return AudioSnapshot(true, true, info.name, overall, budParts, info.style)
+    }
+
     /** Use the current audio route for previews, even if it connected before the service started. */
     fun preview() {
         val route = audioRoute()

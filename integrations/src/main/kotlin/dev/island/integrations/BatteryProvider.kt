@@ -146,6 +146,41 @@ class BatteryProvider @Inject constructor(
         )
     }
 
+    data class Snapshot(
+        val level: Int,
+        val charging: Boolean,
+        val pluggedLabel: String,
+        val voltageMv: Int,
+        val tempC: Float?,
+        val watts: Float?,
+        val timeToFullMs: Long,
+        val powerSave: Boolean,
+    )
+
+    /** Live battery snapshot from sticky ACTION_BATTERY_CHANGED and BatteryManager. */
+    fun snapshot(): Snapshot {
+        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val rawLevel = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100)?.coerceAtLeast(1) ?: 100
+        val level = if (rawLevel >= 0) (rawLevel * 100 / scale).coerceIn(0, 100) else pct().coerceIn(0, 100)
+        val plug = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        val charging = plug != 0
+        val plugLabel = when (plug) {
+            BatteryManager.BATTERY_PLUGGED_AC -> "AC Fast"
+            BatteryManager.BATTERY_PLUGGED_USB -> "USB"
+            BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Wireless"
+            else -> "Discharging"
+        }
+        val mv = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: voltageMv
+        val temp = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+            ?.takeIf { it != Int.MIN_VALUE }?.div(10f) ?: temperature
+        val bm = context.getSystemService(BatteryManager::class.java)
+        val ttf = if (charging) bm?.computeChargeTimeRemaining()?.takeIf { it > 0 } ?: -1L else -1L
+        val save = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+        voltageMv = mv
+        return Snapshot(level, charging, plugLabel, mv, temp, if (charging) chargingWatts() else null, ttf, save)
+    }
+
     /** For the settings screen's test button. */
     fun preview() = post("charging", ActivityType.CHARGING, "Charging" + extras(), pct(), IslandActivity.GREEN, Glyph.BOLT, 3_200)
 }

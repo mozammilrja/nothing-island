@@ -155,6 +155,43 @@ class CalendarProvider @Inject constructor(
         if (nextBoundary != Long.MAX_VALUE) main.postDelayed(refresh, (nextBoundary - now + 500).coerceIn(1_000, 6 * HOUR))
     }
 
+    data class EventItem(val id: Long, val title: String, val beginMs: Long, val endMs: Long, val allDay: Boolean)
+
+    /** Reads upcoming and active calendar events for widgets (empty if permission is denied). */
+    fun upcomingEvents(daysAhead: Int = 31): List<EventItem> {
+        if (!hasPermission()) return emptyList()
+        return runCatching {
+            val now = System.currentTimeMillis()
+            val startOfToday = now - (now % DAY)
+            val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
+            ContentUris.appendId(uri, startOfToday)
+            ContentUris.appendId(uri, startOfToday + daysAhead * DAY)
+            val out = ArrayList<EventItem>()
+            context.contentResolver.query(
+                uri.build(),
+                arrayOf(
+                    CalendarContract.Instances.EVENT_ID,
+                    CalendarContract.Instances.TITLE,
+                    CalendarContract.Instances.BEGIN,
+                    CalendarContract.Instances.END,
+                    CalendarContract.Instances.ALL_DAY,
+                ),
+                null, null, CalendarContract.Instances.BEGIN,
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    out += EventItem(
+                        id = c.getLong(0),
+                        title = c.getString(1).orEmpty().ifBlank { "Event" },
+                        beginMs = c.getLong(2),
+                        endMs = c.getLong(3),
+                        allDay = c.getInt(4) == 1,
+                    )
+                }
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
+
     override fun openIntent(activityId: String): PendingIntent? = intents[activityId]
 
     companion object {

@@ -1,7 +1,11 @@
 package dev.island
 
+import android.app.Notification
+import android.app.PendingIntent
+import android.media.session.MediaSession
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.os.BundleCompat
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -25,6 +29,16 @@ class IslandNotificationListener : NotificationListenerService() {
         instance = null
         runtime.checkHealth()
     }
+
+    /** A media notification can reopen the exact browser tab when the controller has no launch activity. */
+    fun mediaIntent(pkg: String, token: MediaSession.Token): PendingIntent? = runCatching {
+        activeNotifications?.firstNotNullOfOrNull { sbn ->
+            if (sbn.packageName != pkg) return@firstNotNullOfOrNull null
+            val n = sbn.notification
+            val media = BundleCompat.getParcelable(n.extras, Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
+            n.contentIntent?.takeIf { media == token && it.isActivity && it.creatorPackage == pkg }
+        }
+    }.getOrNull()
 
     /** Re-sends every active notification (on connect, and when the island restarts). */
     fun snapshot() {
