@@ -95,7 +95,7 @@ fun AboutScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit) {
         section("Disclaimer")
         item { InfoText("Nothing Island is an independent app. It is not made by, affiliated with or endorsed by Nothing Technology Limited or Apple Inc. \"Nothing\" and \"Dynamic Island\" are trademarks of their owners.") }
         section("How it works")
-        item { InfoText("Uses only public Android APIs: an accessibility overlay to draw, notifications and media sessions for content, and system broadcasts for battery, Bluetooth and ringer. No root, no hidden APIs, no accounts or analytics. The only network use is downloading album art from the address the music app provides (only while album art is on) and checking the project's GitHub releases for new builds (only while updates are on).") }
+        item { InfoText("The overlay uses Android accessibility to draw the island. A separate optional service, Nothing Weather sync, reads the visible weather header in Nothing Weather. The reading stays on this device for up to an hour. Forecasts and air quality use the selected location with Open-Meteo. Other network features include album artwork and GitHub update checks.") }
         item { NavRow("Open-source licenses") { go(Routes.LICENSES) } }
     }
 }

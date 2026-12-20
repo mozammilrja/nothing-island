@@ -25,6 +25,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import dagger.hilt.android.AndroidEntryPoint
+import dev.island.fitness.sensors.FitnessTrackerEngine
 import dev.island.integrations.ImageStore
 import dev.island.integrations.TelecomProvider
 import dev.island.model.ActivityType
@@ -53,6 +54,7 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
     @Inject lateinit var runtime: IslandRuntime
     @Inject lateinit var images: ImageStore
     @Inject lateinit var telecom: TelecomProvider
+    @Inject lateinit var trackerEngine: FitnessTrackerEngine
 
     private val main = Handler(Looper.getMainLooper())
     private var scope: CoroutineScope? = null
@@ -69,9 +71,15 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
         override fun onReceive(c: Context, i: Intent) {
             val e = runtime.environment()
             when (i.action) {
-                Intent.ACTION_SCREEN_ON -> runtime.setEnvironment(e.copy(screenOn = true, locked = keyguard().isKeyguardLocked))
+                Intent.ACTION_SCREEN_ON -> {
+                    runtime.setEnvironment(e.copy(screenOn = true, locked = keyguard().isKeyguardLocked))
+                    trackerEngine.syncIfStaleAsync(2_000L)
+                }
                 Intent.ACTION_SCREEN_OFF -> runtime.setEnvironment(e.copy(screenOn = false, locked = true))
-                Intent.ACTION_USER_PRESENT -> runtime.setEnvironment(e.copy(locked = false))
+                Intent.ACTION_USER_PRESENT -> {
+                    runtime.setEnvironment(e.copy(locked = false))
+                    trackerEngine.syncIfStaleAsync(2_000L)
+                }
                 PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> applySettings(runtime.settings.value)
             }
         }
@@ -116,6 +124,7 @@ class IslandAccessibilityService : AccessibilityService(), IslandRenderer.Listen
             true
         }
         runtime.start()
+        trackerEngine.startMonitoring()
         runtime.setEnvironment(
             runtime.environment().copy(
                 screenOn = getSystemService(PowerManager::class.java).isInteractive ||

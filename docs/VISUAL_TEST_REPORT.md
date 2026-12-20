@@ -70,8 +70,10 @@ deletes the PNGs. The test does not need the app, the accessibility service or a
 ## Results
 | Date | Device | Suite | Result |
 |---|---|---|---|
+| 2026-12-20 | Android 35 Emulator (`1084×2412`, 420 dpi) | Stitch UI + `WidgetGalleryTest` (57 widgets / 332 frames) | Pass — captured & visually inspected all 10 side-by-side comparison sheets (`artifacts/screenshots/comparison/*.png`) covering Summary, Focus Selection, Goal Setup, Categories, Active Workout, Rest Timer, Nutrition, Hydration, Live Island States, and 20 Fitness Widgets. Fixed duplicate `/km` pace suffix on Active Workout, tightened header spacing/ellipsis on Expanded Island simulation, applied `FontWeight.Bold` to `DotMatrix` screen titles, and unified `FITNESS_HYDRATION` widget to `WidgetCollection.RED_ACCENT` (`manifest.tsv`: 332 PNGs, 0 bounds/overlap issues) |
 | 2026-12-19 | Nothing Phone (2a) | `IslandGalleryTest` | Pass (2 tests, 22.664 s) — cutout, compact/dual/expanded island & multi-device profiles |
-| 2026-12-19 | Nothing Phone (2a) | `WidgetGalleryTest` | Pass (2 tests) — 264 PNGs rendered & bounds/overlap verified across all 40 distinct widgets (`2x1`, `4x1`, default, distinct variants, 11 collections, light/dark/AMOLED/transparent, 5 sizes, 3 densities, 1.3x font scale, empty/denied states) with 12-hour AM/PM; moved `CLOCK_DOT_MATRIX` `PM` to top-right, reduced unlit 7-segment alpha to `45`, and removed 4 duplicate widgets |
+| 2026-12-19 | Nothing Phone (2a) | `WidgetGalleryTest` (52 widgets) & Apple Fitness UI pass | Pass (13/13 app tests in 20.947 s, 312 PNGs) — 0 bounds/overlap defects across all 52 widgets (`sheet_fitness_2x2.png`, `sheet_fitness_4x1.png`, `sheet_fitness_light.png`). Added Apple Fitness directional cap arrows (`→`, `»`, `↑`), paired `00..18` Step Count/Distance hourly charts, 2×2 Trends chevron grid, 3-up Awards showcase card, `Modifier.weight(1f)` + `softWrap = false` overlap guards, and today crimson pill highlight on Calendar; verified across scrolled `summary_top.png`, `summary_mid.png`, `summary_bot.png`, `detail_move.png`, and `calendar.png` |
+| 2026-12-19 | Nothing Phone (2a) | `WidgetGalleryTest` (40 widgets) | Pass (2 tests, 264 PNGs) — prior 40-widget baseline |
 
 ## Widget gallery inspection
 Pulling generated widget screenshots after running `WidgetGalleryTest`:

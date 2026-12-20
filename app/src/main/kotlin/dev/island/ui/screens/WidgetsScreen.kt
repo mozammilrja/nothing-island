@@ -1,7 +1,6 @@
 package dev.island.ui.screens
 
 import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,7 +65,7 @@ import dev.island.model.WidgetKind
 import dev.island.model.WidgetSizePreset
 import dev.island.model.WidgetStyleConfig
 import dev.island.widgets.WidgetPalette
-import dev.island.widgets.WidgetProviderRegistry
+import dev.island.widgets.WidgetPinHelper
 import dev.island.widgets.WidgetRendererHub
 import dev.island.widgets.WidgetSnapshot
 
@@ -83,6 +82,7 @@ fun WidgetsScreen(
     val settings by vm.settings.collectAsStateWithLifecycle()
     val studio by studioVm.studio.collectAsStateWithLifecycle()
     val placed by studioVm.placed.collectAsStateWithLifecycle()
+    val live by studioVm.liveSnapshot.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { studioVm.refreshLive() }
     LifecycleResumeEffect(Unit) {
@@ -92,6 +92,7 @@ fun WidgetsScreen(
 
     WidgetStudioContent(
         studio = studio,
+        live = live,
         themeMode = settings?.themeMode ?: ThemeMode.SYSTEM,
         placed = placed,
         timerLockScreenCard = settings?.timerLockScreenCard == true,
@@ -112,13 +113,24 @@ internal fun WidgetStudioContent(
     onToggleFavorite: (WidgetKind) -> Unit,
     onCustomize: (WidgetKind, Int?) -> Unit,
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    live: WidgetSnapshot? = null,
 ) {
     val context = LocalContext.current
     val dark = ThemeResolver.isDark(themeMode, isSystemInDarkTheme())
     val manager = remember { AppWidgetManager.getInstance(context) }
     val canPin = remember { manager.isRequestPinAppWidgetSupported }
     val hub = remember(context) { WidgetRendererHub(context) }
-    val previewSnap = remember { WidgetSnapshot.studioPreview() }
+    val rawPreview = remember { WidgetSnapshot.studioPreview() }
+    val previewSnap = remember(rawPreview, studio.nothingDaily, studio.dailyStepGoal, live, studio.configs) {
+        rawPreview.copy(
+            cardStyles = studio.configs,
+            weather = live?.weather ?: rawPreview.weather,
+            nothingWeather = live?.nothingWeather,
+            nowElapsedMs = live?.nowElapsedMs ?: rawPreview.nowElapsedMs,
+            dailyConfig = studio.nothingDaily.normalized(),
+            fitness = rawPreview.fitness.copy(goal = studio.dailyStepGoal),
+        )
+    }
 
     var search by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(WidgetCategory.ALL) }
@@ -147,6 +159,89 @@ internal fun WidgetStudioContent(
             )
         }
 
+        // Flagship Nothing Daily All-in-One Hero Card
+        section("Flagship · Nothing Daily")
+        item {
+            val dailyKind = WidgetKind.NOTHING_DAILY
+            val dailyStyle = studio.configFor(dailyKind)
+            val dailyCfg = studio.nothingDaily.normalized()
+            val heroBitmap = remember(dailyStyle, dailyCfg, previewSnap, dark, live) {
+                val daily = live?.copy(dailyConfig = dailyCfg) ?: previewSnap
+                hub.draw(dailyKind, 344f, 256f, dailyStyle, daily, drawChronoTime = true, forceDark = dark).frame.bitmap
+            }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.75f), RoundedCornerShape(24.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Nothing Daily · 2×1 to 4×4", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Clock, date, weather, ${dailyCfg.aqiStandard.label}, daily steps · ${dailyCfg.theme.label}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(
+                            if (dailyCfg.theme == dev.island.model.NothingDailyTheme.TRANSPARENT) Color(0xFF28362E)
+                            else MaterialTheme.colorScheme.background,
+                        )
+                        .padding(12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        heroBitmap.asImageBitmap(),
+                        contentDescription = "Nothing Daily flagship preview",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth().height(216.dp),
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StudioActionButton(
+                        text = "Configure",
+                        onClick = { onCustomize(dailyKind, null) },
+                        modifier = Modifier.weight(1f),
+                        primary = false,
+                        height = 40.dp,
+                    )
+                    if (canPin) {
+                        StudioActionButton(
+                            text = "Add to home",
+                            onClick = { WidgetPinHelper.requestPin(context, dailyKind) },
+                            modifier = Modifier.weight(1f),
+                            primary = true,
+                            height = 40.dp,
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            val stack = WidgetKind.SMART_STACK
+            val count = studio.configFor(stack).stackConfig().cards.size
+            RowCard(onClick = { onCustomize(stack, null) }) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Smart Stack", style = MaterialTheme.typography.titleMedium)
+                        Text("$count cards · Swipe up or down", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    StudioActionButton("Edit stack", { onCustomize(stack, null) })
+                }
+            }
+        }
+
         // Featured collections showcase strip with live mini-widget previews
         section("Featured collections")
         item {
@@ -161,7 +256,7 @@ internal fun WidgetStudioContent(
                         sizePreset = WidgetSizePreset.WIDE_4X2,
                         transparency = if (col == WidgetCollection.TRANSPARENT) 0.35f else 0f,
                     )
-                    val previewBitmap = remember(col, dark) {
+                    val previewBitmap = remember(col, dark, previewSnap) {
                         hub.draw(showcaseKind, 344f, 168f, colStyle, previewSnap, drawChronoTime = true, forceDark = dark).frame.bitmap
                     }
                     val palette = remember(col, dark) { WidgetPalette.resolve(context, colStyle, dark) }
@@ -331,7 +426,7 @@ internal fun WidgetStudioContent(
             }
         }
 
-        // Gallery cards
+        // Gallery cards grouped cleanly by category when showing All
         section("Gallery (${filtered.size})")
         if (filtered.isEmpty()) {
             item {
@@ -339,80 +434,67 @@ internal fun WidgetStudioContent(
                     Text("No widgets match your filter.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-        }
-        filtered.forEach { kind ->
-            item(key = kind.name) {
-                val style = studio.configFor(kind)
-                val frame = remember(kind, style, dark) {
-                    hub.draw(kind, kind.defaultSize.widthDp, kind.defaultSize.heightDp, style, previewSnap, drawChronoTime = true, forceDark = dark).frame
-                }
-                val placedCount = placed.count { it.kind == kind }
-                val isFav = studio.isFavorite(kind)
-                RowCard {
-                    Column {
-                        Box(
+        } else if (selectedCategory == WidgetCategory.ALL && search.isBlank() && !favoritesOnly) {
+            WidgetCategory.entries.filter { it != WidgetCategory.ALL }.forEach { cat ->
+                val group = filtered.filter { it.category == cat }
+                if (group.isNotEmpty()) {
+                    item(key = "header_${cat.name}") {
+                        Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(MaterialTheme.colorScheme.background)
-                                .clickable(role = Role.Button) { onCustomize(kind, null) }
-                                .padding(vertical = 10.dp, horizontal = 8.dp),
-                            contentAlignment = Alignment.Center,
+                                .padding(top = 6.dp, start = 4.dp, end = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val scale = minOf(0.84f, 290f / kind.defaultSize.widthDp)
-                            Image(
-                                frame.bitmap.asImageBitmap(),
-                                contentDescription = "${kind.title} widget preview",
-                                modifier = Modifier.size((kind.defaultSize.widthDp * scale).dp, (kind.defaultSize.heightDp * scale).dp),
+                            Text(
+                                "${cat.label.uppercase()} · ${group.size}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary,
                             )
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(kind.title, style = MaterialTheme.typography.titleMedium)
-                                    if (placedCount > 0) {
-                                        Text(" · $placedCount active", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                                    }
-                                }
-                                Text(
-                                    "${style.collection.label} · ${kind.variants[style.variantIndex]} · ${kind.defaultSize.label}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(kind.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            IconButton(onClick = { onToggleFavorite(kind) }) {
-                                Icon(
-                                    if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    contentDescription = "Favorite ${kind.title}",
-                                    tint = if (isFav) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StudioActionButton(
-                                text = "Customize",
-                                onClick = { onCustomize(kind, null) },
-                                modifier = Modifier.weight(1f),
-                                primary = false,
-                                height = 40.dp,
+                            Text(
+                                "View all",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable(role = Role.Button) { selectedCategory = cat }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
                             )
-                            if (canPin) {
-                                StudioActionButton(
-                                    text = "Add to home",
-                                    onClick = {
-                                        manager.requestPinAppWidget(ComponentName(context, WidgetProviderRegistry.providerClass(kind)), null, null)
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    primary = true,
-                                    height = 40.dp,
-                                )
-                            }
                         }
                     }
+                    group.forEach { kind ->
+                        item(key = kind.name) {
+                            WidgetGalleryCard(
+                                kind = kind,
+                                studio = studio,
+                                placed = placed,
+                                hub = hub,
+                                previewSnap = previewSnap,
+                                dark = dark,
+                                canPin = canPin,
+                                onToggleFavorite = onToggleFavorite,
+                                onCustomize = onCustomize,
+                                onPin = { WidgetPinHelper.requestPin(context, kind) },
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            filtered.forEach { kind ->
+                item(key = kind.name) {
+                    WidgetGalleryCard(
+                        kind = kind,
+                        studio = studio,
+                        placed = placed,
+                        hub = hub,
+                        previewSnap = previewSnap,
+                        dark = dark,
+                        canPin = canPin,
+                        onToggleFavorite = onToggleFavorite,
+                        onCustomize = onCustomize,
+                        onPin = { WidgetPinHelper.requestPin(context, kind) },
+                    )
                 }
             }
         }
@@ -441,6 +523,91 @@ private fun showcaseKindFor(col: WidgetCollection): WidgetKind = when (col) {
     WidgetCollection.TRANSPARENT -> WidgetKind.CLOCK_DOT_MATRIX
     WidgetCollection.FUTURISTIC -> WidgetKind.CLOCK_ORBITAL
     WidgetCollection.MATERIAL_YOU -> WidgetKind.BATTERY_RING
+}
+
+@Composable
+private fun WidgetGalleryCard(
+    kind: WidgetKind,
+    studio: dev.island.model.WidgetStudioState,
+    placed: List<PlacedWidgetItem>,
+    hub: WidgetRendererHub,
+    previewSnap: WidgetSnapshot,
+    dark: Boolean,
+    canPin: Boolean,
+    onToggleFavorite: (WidgetKind) -> Unit,
+    onCustomize: (WidgetKind, Int?) -> Unit,
+    onPin: () -> Unit,
+) {
+    val style = studio.configFor(kind)
+    val frame = remember(kind, style, dark, previewSnap) {
+        hub.draw(kind, kind.defaultSize.widthDp, kind.defaultSize.heightDp, style, previewSnap, drawChronoTime = true, forceDark = dark).frame
+    }
+    val placedCount = placed.count { it.kind == kind }
+    val isFav = studio.isFavorite(kind)
+    RowCard {
+        Column {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.background)
+                    .clickable(role = Role.Button) { onCustomize(kind, null) }
+                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                val scale = minOf(0.84f, 290f / kind.defaultSize.widthDp)
+                Image(
+                    frame.bitmap.asImageBitmap(),
+                    contentDescription = "${kind.title} widget preview",
+                    modifier = Modifier.size((kind.defaultSize.widthDp * scale).dp, (kind.defaultSize.heightDp * scale).dp),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(kind.title, style = MaterialTheme.typography.titleMedium)
+                        if (placedCount > 0) {
+                            Text(" · $placedCount active", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                    Text(
+                        "${style.collection.label} · ${kind.variants[style.variantIndex]} · ${kind.defaultSize.label}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(kind.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { onToggleFavorite(kind) }) {
+                    Icon(
+                        if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = "Favorite ${kind.title}",
+                        tint = if (isFav) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StudioActionButton(
+                    text = "Customize",
+                    onClick = { onCustomize(kind, null) },
+                    modifier = Modifier.weight(1f),
+                    primary = false,
+                    height = 40.dp,
+                )
+                if (canPin) {
+                    StudioActionButton(
+                        text = "Add to home",
+                        onClick = onPin,
+                        modifier = Modifier.weight(1f),
+                        primary = true,
+                        height = 40.dp,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

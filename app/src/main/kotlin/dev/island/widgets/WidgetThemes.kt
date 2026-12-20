@@ -3,6 +3,9 @@ package dev.island.widgets
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
+import dev.island.model.DailyDotDensity
+import dev.island.model.NothingDailyConfig
+import dev.island.model.NothingDailyTheme
 import dev.island.model.WidgetCollection
 import dev.island.model.WidgetStyleConfig
 import kotlin.math.roundToInt
@@ -133,5 +136,101 @@ data class WidgetPalette(
 
         fun withAlpha(color: Int, alpha: Int): Int =
             (color and 0x00FFFFFF) or ((alpha.coerceIn(0, 255)) shl 24)
+
+        /** Resolves the dedicated 5-theme palette specification for the flagship Nothing Daily widget. */
+        fun resolveDaily(
+            context: Context,
+            daily: NothingDailyConfig,
+            style: WidgetStyleConfig,
+            forceDark: Boolean? = null,
+        ): WidgetPalette {
+            val sysDark = forceDark
+                ?: ((context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
+            val showGrid = daily.dotDensity == DailyDotDensity.DENSE
+            var pal = when (daily.theme) {
+                NothingDailyTheme.AMOLED_BLACK -> WidgetPalette(
+                    bg = 0xFF000000.toInt(),
+                    fg = Color.WHITE,
+                    dim = 0xFF8E8E93.toInt(),
+                    off = 0xFF242426.toInt(),
+                    chip = 0xFF171719.toInt(),
+                    accent = NOTHING_RED,
+                    border = 0xFF262629.toInt(),
+                    onAccent = Color.WHITE,
+                    showDotGrid = showGrid,
+                    dark = true,
+                )
+                NothingDailyTheme.DARK_GRAY -> WidgetPalette(
+                    bg = 0xFF161618.toInt(),
+                    fg = Color.WHITE,
+                    dim = 0xFF98989F.toInt(),
+                    off = 0xFF2E2E32.toInt(),
+                    chip = 0xFF222225.toInt(),
+                    accent = NOTHING_RED,
+                    border = 0xFF333338.toInt(),
+                    onAccent = Color.WHITE,
+                    showDotGrid = showGrid,
+                    dark = true,
+                )
+                NothingDailyTheme.PURE_WHITE -> WidgetPalette(
+                    bg = 0xFFFFFFFF.toInt(),
+                    fg = 0xFF0A0A0C.toInt(),
+                    dim = 0xFF636366.toInt(),
+                    off = 0xFFDCDCE0.toInt(),
+                    chip = 0xFFF0F0F3.toInt(),
+                    accent = NOTHING_RED,
+                    border = 0xFFD4D4D8.toInt(),
+                    onAccent = Color.WHITE,
+                    showDotGrid = showGrid,
+                    dark = false,
+                )
+                NothingDailyTheme.TRANSPARENT -> if (sysDark) {
+                    WidgetPalette(
+                        bg = 0xA80E0E10.toInt(),
+                        fg = Color.WHITE,
+                        dim = 0xFFD6D6DC.toInt(),
+                        off = 0x48FFFFFF,
+                        chip = 0x30FFFFFF,
+                        accent = NOTHING_RED,
+                        border = 0x52FFFFFF,
+                        onAccent = Color.WHITE,
+                        showDotGrid = showGrid,
+                        dark = true,
+                    )
+                } else {
+                    WidgetPalette(
+                        bg = 0xCCF5F5F7.toInt(),
+                        fg = 0xFF0D0D10.toInt(),
+                        dim = 0xFF3A3A3E.toInt(),
+                        off = 0x38000000,
+                        chip = 0x22000000,
+                        accent = NOTHING_RED,
+                        border = 0x48000000,
+                        onAccent = Color.WHITE,
+                        showDotGrid = showGrid,
+                        dark = false,
+                    )
+                }
+                NothingDailyTheme.SYSTEM_ADAPTIVE -> resolveMaterialYou(context, sysDark).copy(
+                    accent = NOTHING_RED,
+                    onAccent = Color.WHITE,
+                    showDotGrid = showGrid,
+                )
+            }
+
+            style.accentArgb?.let { custom ->
+                val c = custom.toInt()
+                val lum = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
+                pal = pal.copy(accent = c, onAccent = if (lum > 0.58) Color.BLACK else Color.WHITE)
+            }
+
+            val combinedAlpha = daily.backgroundOpacity.coerceIn(0.15f, 1.0f) * (1f - style.transparency).coerceIn(0.15f, 1f)
+            if (combinedAlpha < 0.99f || daily.theme == NothingDailyTheme.TRANSPARENT) {
+                val baseA = if (daily.theme == NothingDailyTheme.TRANSPARENT) Color.alpha(pal.bg) else 255
+                val finalA = (baseA * combinedAlpha).roundToInt().coerceIn(32, 255)
+                pal = pal.copy(bg = withAlpha(pal.bg, finalA))
+            }
+            return pal
+        }
     }
 }

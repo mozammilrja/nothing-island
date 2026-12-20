@@ -39,9 +39,16 @@ fun WidgetKind.layoutVariants(size: WidgetSizePreset): List<Int> {
         WidgetKind.MUSIC_VINYL, WidgetKind.MUSIC_ARTWORK, WidgetKind.MUSIC_COMPACT_CONTROLS,
         WidgetKind.CALENDAR_AGENDA, WidgetKind.SYSTEM_NETWORK,
         WidgetKind.PROD_FOCUS, WidgetKind.PROD_TIMELINE,
-        WidgetKind.FITNESS_RINGS, WidgetKind.FITNESS_STEPS,
+        WidgetKind.FITNESS_RINGS, WidgetKind.FITNESS_STEPS, WidgetKind.FITNESS_DISTANCE,
+        WidgetKind.FITNESS_CALORIES, WidgetKind.FITNESS_EXERCISE,
+        WidgetKind.FITNESS_WORKOUT_LAUNCHER, WidgetKind.FITNESS_WORKOUT_TIMER, WidgetKind.FITNESS_HYDRATION,
+        WidgetKind.FITNESS_NUTRITION, WidgetKind.FITNESS_SLEEP, WidgetKind.FITNESS_WEIGHT,
+        WidgetKind.FITNESS_STREAK, WidgetKind.FITNESS_RECOVERY, WidgetKind.FITNESS_SUMMARY,
+        WidgetKind.FITNESS_WORKOUT_CALENDAR, WidgetKind.FITNESS_PERSONAL_RECORDS,
+        WidgetKind.FITNESS_BREATHING_TIMER, WidgetKind.FITNESS_TRAINING_LOAD,
+        WidgetKind.FITNESS_GOALS,
         WidgetKind.ISLAND_DASHBOARD, WidgetKind.ISLAND_CONTROLS, WidgetKind.ISLAND_LIVE,
-        WidgetKind.ISLAND_PRESETS, WidgetKind.SMART_CONTEXT -> single
+        WidgetKind.ISLAND_PRESETS, WidgetKind.NOTHING_DAILY, WidgetKind.SMART_CONTEXT, WidgetKind.SMART_STACK -> single
     }
 }
 

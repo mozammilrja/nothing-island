@@ -29,10 +29,14 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import dev.island.IslandRuntime
 import dev.island.MainActivity
+import dev.island.NothingWeatherService
 import dev.island.R
 import dev.island.data.CountdownDao
 import dev.island.data.SettingsRepository
 import dev.island.data.WidgetRepository
+import dev.island.fitness.data.FitnessRepository
+import dev.island.fitness.sensors.FitnessTrackerEngine
+import dev.island.fitness.ui.FitnessRoutes
 import dev.island.integrations.HabitProvider
 import dev.island.integrations.ImageStore
 import dev.island.integrations.WeatherProvider
@@ -42,6 +46,7 @@ import dev.island.model.ThemeResolver
 import dev.island.model.WaveformStyle
 import dev.island.model.WidgetCategory
 import dev.island.model.WidgetKind
+import dev.island.model.WorkoutType
 import dev.island.timer.TimerRepository
 import dev.island.ui.Routes
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +56,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -70,10 +76,43 @@ interface WidgetDeps {
     fun snapshotBuilder(): WidgetSnapshotBuilder
     fun habits(): HabitProvider
     fun weather(): WeatherProvider
+    fun fitnessRepo(): FitnessRepository
+    fun trackerEngine(): FitnessTrackerEngine
+}
+
+/** Shared by standalone fitness widgets and the corresponding cards inside a Smart Stack. */
+internal fun fitnessWidgetRoute(kind: WidgetKind, hit: String, workoutActive: Boolean): String? {
+    if (kind.category != WidgetCategory.FITNESS) return null
+    when (hit) {
+        "action:fitness_walk" -> return FitnessRoutes.workouts(WorkoutType.OUTDOOR_WALK)
+        "action:fitness_run" -> return FitnessRoutes.workouts(WorkoutType.OUTDOOR_RUN)
+        "action:fitness_lift" -> return FitnessRoutes.workouts(WorkoutType.STRENGTH)
+        "open", "action:fitness", "action:fitness_workouts" -> Unit
+        else -> return null // Keep quick-add and permission actions separate from navigation.
+    }
+    return when (kind) {
+        WidgetKind.FITNESS_STEPS -> FitnessRoutes.detail("STEPS")
+        WidgetKind.FITNESS_DISTANCE -> FitnessRoutes.detail("DISTANCE")
+        WidgetKind.FITNESS_CALORIES -> FitnessRoutes.detail("MOVE")
+        WidgetKind.FITNESS_EXERCISE -> FitnessRoutes.detail("EXERCISE")
+        WidgetKind.FITNESS_STREAK -> FitnessRoutes.detail("STREAKS")
+        WidgetKind.FITNESS_WEEKLY -> FitnessRoutes.TRENDS
+        WidgetKind.FITNESS_HYDRATION -> FitnessRoutes.HYDRATION
+        WidgetKind.FITNESS_NUTRITION -> FitnessRoutes.NUTRITION
+        WidgetKind.FITNESS_SLEEP -> FitnessRoutes.SLEEP
+        WidgetKind.FITNESS_WEIGHT -> FitnessRoutes.BODY
+        WidgetKind.FITNESS_RECOVERY, WidgetKind.FITNESS_BREATHING_TIMER, WidgetKind.FITNESS_TRAINING_LOAD -> FitnessRoutes.RECOVERY
+        WidgetKind.FITNESS_WORKOUT_LAUNCHER -> FitnessRoutes.WORKOUTS
+        WidgetKind.FITNESS_WORKOUT_TIMER -> if (workoutActive) FitnessRoutes.ACTIVE_WORKOUT else FitnessRoutes.WORKOUTS
+        WidgetKind.FITNESS_WORKOUT_CALENDAR -> FitnessRoutes.CALENDAR
+        WidgetKind.FITNESS_PERSONAL_RECORDS -> FitnessRoutes.EXERCISES
+        WidgetKind.FITNESS_GOALS -> FitnessRoutes.GOAL_SETUP
+        else -> FitnessRoutes.SUMMARY
+    }
 }
 
 /**
- * Builds and pushes widget content across all 40 Nothing Island widgets.
+ * Builds and pushes widget content across all Nothing Island widgets.
  * Only placed widget kinds are rendered; unplaced widgets cost zero work.
  */
 object WidgetUpdater {
@@ -82,28 +121,71 @@ object WidgetUpdater {
     private var started = false
     private val systemDark = MutableStateFlow(false)
     private val renderLock = Mutex()
+    private val stacks = StackRemoteViews()
+    @Volatile private var appContext: Context? = null
+    @Volatile private var lastOrientation: Int = Configuration.ORIENTATION_UNDEFINED
     @Volatile private var timerRunning = false
     @Volatile private var musicPlaying = false
 
     private fun deps(c: Context) = EntryPointAccessors.fromApplication(c.applicationContext, WidgetDeps::class.java)
-    private fun ids(c: Context, k: WidgetKind): IntArray =
-        AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c, WidgetProviderRegistry.providerClass(k)))
+    private fun ids(c: Context, category: WidgetCategory): IntArray =
+        AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c, WidgetProviderRegistry.providerClass(category)))
 
     fun update(context: Context, kind: WidgetKind) {
         updateKinds(context, listOf(kind))
     }
 
+    fun updateIds(context: Context, category: WidgetCategory, appWidgetIds: IntArray) {
+        if (appWidgetIds.isEmpty()) return
+        val c = context.applicationContext
+        scope.launch {
+            runCatching {
+                val filter = appWidgetIds.toSet()
+                val kinds = WidgetKind.entries.filter { it.category == category }
+                pushKinds(c, kinds, refreshSources = true, idFilter = filter)
+            }.onFailure { android.util.Log.i("IslandWidget", "id update failed: ${it.javaClass.simpleName}") }
+        }
+    }
+
+    suspend fun pushSingleWidget(context: Context, category: WidgetCategory, appWidgetId: Int) {
+        val c = context.applicationContext
+        val kinds = WidgetKind.entries.filter { it.category == category }
+        pushKinds(c, kinds, refreshSources = true, idFilter = setOf(appWidgetId))
+    }
+
     fun updateCategory(context: Context, category: WidgetCategory) {
-        val kinds = WidgetKind.entries.filter { it.category == category || it == WidgetKind.SMART_CONTEXT }
+        val kinds = WidgetKind.entries.filter {
+            it.category == category || it == WidgetKind.SMART_CONTEXT ||
+                (it == WidgetKind.NOTHING_DAILY && (category == WidgetCategory.CLOCK || category == WidgetCategory.WEATHER || category == WidgetCategory.FITNESS))
+        }
         updateKinds(context, kinds)
+    }
+
+    /** Refreshes Fitness & Daily widgets from already-synced Room state without re-sampling hardware sensors. */
+    fun updateFitnessDisplay(context: Context) {
+        val kinds = WidgetKind.entries.filter {
+            it.category == WidgetCategory.FITNESS || it == WidgetKind.NOTHING_DAILY || it == WidgetKind.SMART_CONTEXT
+        }
+        updateKinds(context, kinds, refreshSources = false)
     }
 
     fun updateKinds(context: Context, kinds: List<WidgetKind>, refreshSources: Boolean = true) {
         val c = context.applicationContext
         scope.launch {
             runCatching {
-                val placed = kinds.filter { ids(c, it).isNotEmpty() }
-                if (placed.isNotEmpty()) pushKinds(c, placed, refreshSources)
+                val stackIds = ids(c, WidgetCategory.STACK)
+                val categories = kinds.map { it.category }.distinct().filter {
+                    it != WidgetCategory.STACK && ids(c, it).isNotEmpty()
+                }
+                val updateStack = stackIds.isNotEmpty() && (WidgetKind.SMART_STACK in kinds || run {
+                    val studio = deps(c).widgetRepo().currentStudio()
+                    stackIds.any { id ->
+                        studio.configFor(WidgetKind.SMART_STACK, id).stackConfig().kinds().any { it in kinds }
+                    }
+                })
+                val affected = kinds.filter { it.category in categories } +
+                    if (updateStack) listOf(WidgetKind.SMART_STACK) else emptyList()
+                if (affected.isNotEmpty()) pushKinds(c, affected, refreshSources)
             }.onFailure { android.util.Log.i("IslandWidget", "batch update failed: ${it.javaClass.simpleName}") }
         }
     }
@@ -111,13 +193,40 @@ object WidgetUpdater {
     /** A launcher keeps the last bitmap until we explicitly publish a new one. */
     fun onConfigurationChanged(config: Configuration) {
         systemDark.value = config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val prev = lastOrientation
+        lastOrientation = config.orientation
+        if (prev != Configuration.ORIENTATION_UNDEFINED && prev != config.orientation) {
+            appContext?.let { c -> updateKinds(c, listOf(WidgetKind.SMART_STACK), refreshSources = false) }
+        }
     }
 
     fun updateAll(context: Context) = updateKinds(context, WidgetKind.entries)
 
+    /** Refreshes weather & AQI while foregrounded (where location access is permitted) and updates widgets. */
+    fun syncWeatherOnForeground(context: Context) {
+        val c = context.applicationContext
+        scope.launch {
+            runCatching {
+                val status = deps(c).weather().currentStatus(refreshIfStale = true)
+                if (status is WeatherProvider.Status.Ready) {
+                    updateKinds(
+                        c,
+                        WidgetKind.entries.filter {
+                            it.category == WidgetCategory.WEATHER || it == WidgetKind.NOTHING_DAILY || it == WidgetKind.SMART_CONTEXT
+                        },
+                        refreshSources = false,
+                    )
+                }
+            }
+        }
+    }
+
     fun onDeleted(context: Context, appWidgetIds: IntArray) {
         val c = context.applicationContext
-        scope.launch { runCatching { deps(c).widgetRepo().clearInstanceOverrides(appWidgetIds.toList()) } }
+        scope.launch {
+            renderLock.withLock { stacks.forget(appWidgetIds) }
+            runCatching { deps(c).widgetRepo().clearInstanceOverrides(appWidgetIds.toList()) }
+        }
     }
 
     /** Keeps placed widgets live while the app process runs. */
@@ -125,13 +234,15 @@ object WidgetUpdater {
         if (started) return
         started = true
         val c = context.applicationContext
+        appContext = c
         val d = deps(c)
         onConfigurationChanged(c.resources.configuration)
         val musicGroup = WidgetKind.entries.filter { it.category == WidgetCategory.MUSIC || it.category == WidgetCategory.ISLAND || it == WidgetKind.SMART_CONTEXT }
         val timerGroup = listOf(WidgetKind.PROD_POMODORO, WidgetKind.PROD_FOCUS, WidgetKind.PROD_TIMELINE, WidgetKind.ISLAND_CONTROLS, WidgetKind.SMART_CONTEXT)
         val timeGroup = WidgetKind.entries.filter {
             it.category == WidgetCategory.CLOCK || it.category == WidgetCategory.CALENDAR ||
-                it == WidgetKind.PROD_TIMELINE || it == WidgetKind.WEATHER_SUN_ARC || it == WidgetKind.SMART_CONTEXT
+                it == WidgetKind.PROD_TIMELINE || it == WidgetKind.WEATHER_SUN_ARC ||
+                it == WidgetKind.NOTHING_DAILY || it == WidgetKind.SMART_CONTEXT
         }
         val batteryGroup = WidgetKind.entries.filter { it.category == WidgetCategory.BATTERY || it == WidgetKind.SMART_CONTEXT }
 
@@ -153,6 +264,18 @@ object WidgetUpdater {
                     updateKinds(c, WidgetKind.entries.filter { it.category == WidgetCategory.ISLAND || it == WidgetKind.SMART_CONTEXT })
                 }
         }
+        scope.launch {
+            // Stationary workouts may have no step events. Publish on session changes and minute boundaries.
+            d.runtime().fitness.live.map { live ->
+                if (!live.workoutActive) null else {
+                    val elapsed = if (live.workoutPaused) live.workoutPausedElapsedMs
+                        else (SystemClock.elapsedRealtime() - live.workoutStartElapsedMs).coerceAtLeast(0L)
+                    Triple(live.workoutTitle, live.workoutPaused, elapsed / 60_000L)
+                }
+            }.distinctUntilChanged().drop(1).collect {
+                updateKinds(c, listOf(WidgetKind.FITNESS_WORKOUT_TIMER), refreshSources = false)
+            }
+        }
         scope.launch { d.timers().timersFlow.collect { updateKinds(c, timerGroup) } }
         scope.launch { d.timers().stopwatchFlow.collect { updateKinds(c, listOf(WidgetKind.PROD_FOCUS, WidgetKind.PROD_TIMELINE)) } }
         scope.launch { d.countdowns().observe().collect { updateKinds(c, listOf(WidgetKind.PROD_COUNTDOWN, WidgetKind.SMART_CONTEXT)) } }
@@ -166,8 +289,14 @@ object WidgetUpdater {
             }
         }
         scope.launch {
-            d.widgetRepo().weather.collect {
-                updateKinds(c, WidgetKind.entries.filter { it.category == WidgetCategory.WEATHER || it == WidgetKind.SMART_CONTEXT })
+            combine(d.widgetRepo().weather, NothingWeatherService.reading) { _, _ -> }.collect {
+                updateKinds(
+                    c,
+                    WidgetKind.entries.filter {
+                        it.category == WidgetCategory.WEATHER || it == WidgetKind.NOTHING_DAILY || it == WidgetKind.SMART_CONTEXT
+                    },
+                    refreshSources = false,
+                )
             }
         }
 
@@ -201,28 +330,69 @@ object WidgetUpdater {
         }, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     }
 
-    private suspend fun pushKinds(c: Context, kinds: List<WidgetKind>, refreshSources: Boolean) {
+    private suspend fun pushKinds(
+        c: Context,
+        kinds: List<WidgetKind>,
+        refreshSources: Boolean,
+        idFilter: Set<Int>? = null,
+    ) {
         val manager = AppWidgetManager.getInstance(c)
         val d = deps(c)
+        val categories = kinds.map { it.category }.distinct()
+        val sources = categories.toMutableSet()
+        if (WidgetCategory.STACK in sources) {
+            val studio = d.widgetRepo().currentStudio()
+            for (id in ids(c, WidgetCategory.STACK)) {
+                if (idFilter != null && id !in idFilter) continue
+                studio.configFor(WidgetKind.SMART_STACK, id).stackConfig().kinds().mapTo(sources) { it.category }
+            }
+        }
+        val needsWeather = sources.any { it == WidgetCategory.WEATHER || it == WidgetCategory.DAILY || it == WidgetCategory.SMART }
         val snapshot = d.snapshotBuilder().build(
-            sampleFitness = refreshSources && kinds.any { it.category == WidgetCategory.FITNESS },
-            refreshWeatherIfStale = refreshSources && kinds.any { it.category == WidgetCategory.WEATHER || it == WidgetKind.SMART_CONTEXT },
+            sampleFitness = refreshSources && sources.any { it == WidgetCategory.FITNESS || it == WidgetCategory.DAILY },
+            refreshWeatherIfStale = refreshSources && needsWeather,
         )
-        // Read appearance at publish time so a slow data refresh cannot put the previous theme back.
+        // Read current appearance and weather at publish time so older jobs cannot restore stale values.
         renderLock.withLock {
+            onConfigurationChanged(c.resources.configuration)
             val settings = d.settingsRepo().settings.first()
             val studio = d.widgetRepo().currentStudio()
             val dark = ThemeResolver.isDark(settings.themeMode, systemDark.value)
-            val current = snapshot.copy(islandSettings = settings, smartConfig = studio.smartConfig)
+            val current = snapshot.copy(
+                weather = if (needsWeather) d.weather().currentStatus() else snapshot.weather,
+                cardStyles = studio.configs,
+                nothingWeather = NothingWeatherService.reading.value,
+                nowElapsedMs = SystemClock.elapsedRealtime(),
+                islandSettings = settings,
+                smartConfig = studio.smartConfig,
+                dailyConfig = studio.nothingDaily.normalized(),
+                worldTimeZones = studio.worldCities,
+                fitness = snapshot.fitness.copy(goal = studio.dailyStepGoal),
+            )
             timerRunning = current.timerEndAtElapsed != null
             musicPlaying = current.music?.playing == true
             val hub = WidgetRendererHub(c)
-            for (kind in kinds) {
-                for (id in ids(c, kind)) {
-                    val style = studio.configFor(kind, id)
-                    val sizes = sizes(manager.getAppWidgetOptions(id), kind)
+            val targetKinds = kinds.toSet()
+            for (category in categories) {
+                val defaultKind = WidgetProviderRegistry.defaultKind(category)
+                for (id in ids(c, category)) {
+                    if (idFilter != null && id !in idFilter) continue
+                    val resolvedKind = studio.kindFor(defaultKind, id)
+                    if (resolvedKind !in targetKinds) continue
+                    val style = studio.configFor(resolvedKind, id)
+                    val sizes = sizes(manager.getAppWidgetOptions(id), resolvedKind)
+                    if (resolvedKind == WidgetKind.SMART_STACK) {
+                        val stackCfg = style.stackConfig()
+                        stacks.publish(
+                            c, id, sizes, stackCfg, current,
+                            render = { size, index, card, pixels, targets ->
+                                build(c, hub, card, style, current, id, size.width, size.height, dark, index, pixels, targets)
+                            },
+                        ) { views -> manager.updateAppWidget(id, views) }
+                        continue
+                    }
                     val views = RemoteViews(sizes.associateWith { size ->
-                        build(c, hub, kind, style, current, id, size.width, size.height, dark)
+                        build(c, hub, resolvedKind, style, current, id, size.width, size.height, dark)
                     })
                     manager.updateAppWidget(id, views)
                 }
@@ -233,7 +403,7 @@ object WidgetUpdater {
     @Suppress("DEPRECATION")
     private fun sizes(o: Bundle, kind: WidgetKind): List<SizeF> {
         val list = o.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)?.filter { it.width > 0 && it.height > 0 }
-        if (!list.isNullOrEmpty()) return list.take(3)
+        if (!list.isNullOrEmpty()) return list.distinct().take(3)
         val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).toFloat()
         val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).toFloat()
         if (w > 0 && h > 0) return listOf(SizeF(w, h))
@@ -250,20 +420,28 @@ object WidgetUpdater {
         w: Float,
         h: Float,
         dark: Boolean,
+        stackIndex: Int = 0,
+        pixelBudget: Int = Int.MAX_VALUE,
+        stackTargets: Bundle? = null,
     ): RemoteViews {
         val v = RemoteViews(c.packageName, R.layout.widget_canvas)
-        val rendered = hub.draw(kind, w, h, style, snapshot, drawChronoTime = false, forceDark = dark)
+        val rendered = hub.draw(if (stackTargets == null) kind else WidgetKind.SMART_STACK, w, h, style,
+            snapshot, drawChronoTime = false, forceDark = dark, stackIndex = stackIndex, pixelBudget = pixelBudget)
+        if (stackTargets != null) {
+            v.setContentDescription(android.R.id.background, "${kind.title}, card ${stackIndex + 1} of ${style.stackConfig().cards.size}")
+        }
         v.setImageViewBitmap(R.id.canvas, rendered.frame.bitmap)
 
         val slot = rendered.chronoSlot
         val t = snapshot.timer
         if (slot != null && t?.remainingMs != null) {
-            val pal = WidgetPalette.resolve(c, style, dark)
+            val pal = WidgetPalette.resolve(c, snapshot.cardStyles[kind.name]?.takeIf { stackTargets != null } ?: style, dark)
+            val scaledSlot = if (stackTargets == null) slot else slot.scaleForStack()
             v.setViewVisibility(R.id.chrono, View.VISIBLE)
-            place(v, R.id.chrono, slot)
+            place(v, R.id.chrono, scaledSlot)
             v.setTextColor(R.id.chrono, pal.fg)
-            v.setTextViewTextSize(R.id.chrono, TypedValue.COMPLEX_UNIT_DIP, (slot.height() * 0.62f).coerceAtMost(40f))
-            val base = SystemClock.elapsedRealtime() + t.remainingMs
+            v.setTextViewTextSize(R.id.chrono, TypedValue.COMPLEX_UNIT_DIP, (scaledSlot.height() * 0.62f).coerceAtMost(40f))
+            val base = snapshot.timerEndAtElapsed ?: (SystemClock.elapsedRealtime() + t.remainingMs)
             v.setChronometerCountDown(R.id.chrono, true)
             v.setChronometer(R.id.chrono, base, null, snapshot.timerEndAtElapsed != null)
         } else {
@@ -274,11 +452,22 @@ object WidgetUpdater {
         rendered.frame.hits.take(hitIds.size).forEachIndexed { i, hit ->
             val vid = hitIds[i]
             v.setViewVisibility(vid, View.VISIBLE)
-            place(v, vid, hit.rect)
-            v.setOnClickPendingIntent(vid, intentFor(c, kind, hit.id, widgetId, snapshot))
+            place(v, vid, if (stackTargets == null) hit.rect else hit.rect.scaleForStack())
+            val target = intentFor(c, kind, hit.id, widgetId, snapshot)
+            if (stackTargets == null) {
+                v.setOnClickPendingIntent(vid, target)
+            } else {
+                val key = "${kind.name}/${hit.id}"
+                stackTargets.putParcelable(key, target)
+                v.setOnClickFillInIntent(vid, StackTapActivity.fillIn(key))
+                v.setContentDescription(vid, if (hit.id == "open") kind.title else hit.id.substringAfter(':').replace('_', ' '))
+            }
         }
         return v
     }
+
+    private fun android.graphics.RectF.scaleForStack(): android.graphics.RectF =
+        android.graphics.RectF(left * 0.878f, top * 0.852f, right * 0.878f, bottom * 0.852f)
 
     private fun place(v: RemoteViews, id: Int, r: android.graphics.RectF) {
         val dip = TypedValue.COMPLEX_UNIT_DIP
@@ -289,6 +478,9 @@ object WidgetUpdater {
     }
 
     private fun intentFor(c: Context, kind: WidgetKind, hit: String, widgetId: Int, snap: WidgetSnapshot): PendingIntent {
+        fitnessWidgetRoute(kind, hit, snap.fitnessRich.activeWorkoutTitle != null)?.let {
+            return MainActivity.pendingIntent(c, it)
+        }
         if (hit == "open") {
             return when (kind.category) {
                 WidgetCategory.MUSIC -> musicOpenIntent(c, snap)
@@ -297,6 +489,16 @@ object WidgetUpdater {
                 WidgetCategory.CALENDAR -> calendarIntent(c)
                 WidgetCategory.SYSTEM -> PendingIntent.getActivity(c, 44, Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
                 WidgetCategory.PRODUCTIVITY -> MainActivity.pendingIntent(c, if (kind == WidgetKind.PROD_COUNTDOWN) Routes.COUNTDOWNS else Routes.TIMER)
+                else -> MainActivity.pendingIntent(c, Routes.WIDGETS)
+            }
+        }
+        if (hit.startsWith("daily:")) {
+            return when (hit.removePrefix("daily:")) {
+                "clock" -> PendingIntent.getActivity(c, 42, Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+                "date" -> calendarIntent(c)
+                "weather" -> MainActivity.pendingIntent(c, Routes.DAILY_WEATHER)
+                "aqi" -> MainActivity.pendingIntent(c, Routes.DAILY_AQI)
+                "steps" -> MainActivity.pendingIntent(c, Routes.FITNESS)
                 else -> MainActivity.pendingIntent(c, Routes.WIDGETS)
             }
         }
@@ -313,7 +515,7 @@ object WidgetUpdater {
                 "appearance" -> MainActivity.pendingIntent(c, Routes.APPEARANCE)
                 "countdowns" -> MainActivity.pendingIntent(c, Routes.COUNTDOWNS)
                 "grant_calendar", "grant_fitness" -> MainActivity.pendingIntent(c, Routes.PERMISSIONS)
-                "weather_setup", "smart_config", "habits_setup", "fitness" -> MainActivity.pendingIntent(c, Routes.WIDGETS)
+                "weather_setup", "smart_config", "habits_setup" -> MainActivity.pendingIntent(c, Routes.WIDGETS)
                 "refresh_weather" -> broadcastAction(c, hit, widgetId, snap)
                 else -> MainActivity.pendingIntent(c, Routes.WIDGETS)
             }
@@ -332,9 +534,17 @@ object WidgetUpdater {
         PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun broadcastAction(c: Context, hit: String, widgetId: Int, snap: WidgetSnapshot): PendingIntent {
+    private fun broadcastAction(
+        c: Context,
+        hit: String,
+        widgetId: Int,
+        snap: WidgetSnapshot,
+        stackCount: Int = 0,
+    ): PendingIntent {
         val i = Intent(c, WidgetActionReceiver::class.java).setAction(WidgetActionReceiver.ACTION)
             .putExtra("hit", hit)
+            .putExtra("widgetId", widgetId)
+            .putExtra("stackCount", stackCount)
             .putExtra("timer", snap.timerId ?: -1L)
         if (hit.startsWith("media:")) {
             i.identifier = snap.musicSessionId ?: snap.musicPackage
@@ -426,6 +636,11 @@ class WidgetActionReceiver : BroadcastReceiver() {
                         WidgetUpdater.updateCategory(context, WidgetCategory.PRODUCTIVITY)
                         WidgetUpdater.updateCategory(context, WidgetCategory.FITNESS)
                     }
+                    hit.startsWith("fitness:water:") -> {
+                        val ml = hit.removePrefix("fitness:water:").toIntOrNull() ?: 250
+                        d.fitnessRepo().addHydration(ml)
+                        WidgetUpdater.updateCategory(context, WidgetCategory.FITNESS)
+                    }
                     hit == "island:waveform" -> {
                         d.settingsRepo().update { s ->
                             s.copy(waveformStyle = if (s.waveformStyle == WaveformStyle.DOTS) WaveformStyle.BARS else WaveformStyle.DOTS)
@@ -441,7 +656,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
                         WidgetUpdater.updateCategory(context, WidgetCategory.ISLAND)
                     }
                     hit == "action:refresh_weather" -> {
-                        d.weather().refresh(force = false)
+                        d.weather().refresh(force = true)
                         WidgetUpdater.updateCategory(context, WidgetCategory.WEATHER)
                     }
                 }
@@ -473,6 +688,7 @@ class WidgetRefreshWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val d = EntryPointAccessors.fromApplication(applicationContext, WidgetDeps::class.java)
+        runCatching { d.trackerEngine().syncTodayFromSensors() }
         runCatching { d.weather().refresh(force = false) }
         WidgetUpdater.updateAll(applicationContext)
         return Result.success()

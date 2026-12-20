@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
+import android.os.Build
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.island.data.WeatherSnapshot
 import dev.island.data.WidgetRepository
@@ -18,8 +19,6 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import javax.inject.Inject
@@ -49,36 +48,46 @@ class WeatherProvider @Inject constructor(
             context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     suspend fun currentStatus(refreshIfStale: Boolean = false): Status {
-        val studio = widgetRepo.currentStudio()
-        val cached = widgetRepo.currentWeather()
-        val now = System.currentTimeMillis()
-        val stale = cached == null || (now - cached.fetchedAtWallMs) > STALE_MS
-
-        if (refreshIfStale && stale) {
-            val fresh = refresh(force = false)
-            if (fresh != null) return Status.Ready(fresh, stale = false)
+        var state = widgetRepo.currentWeatherState()
+        val cached = state.snapshot
+        if (refreshIfStale && (cached == null || cached.isStale() || cached.aqiFetchedAtWallMs == 0L)) {
+            refresh(force = false)
+            state = widgetRepo.currentWeatherState()
         }
-        val latest = widgetRepo.currentWeather()
-        if (latest != null) return Status.Ready(latest, stale = (now - latest.fetchedAtWallMs) > STALE_MS)
+        state.snapshot?.let { return Status.Ready(it, stale = it.isStale()) }
 
+        val studio = state.studio
         if (studio.weatherLat != null && studio.weatherLon != null) return Status.Offline
         if (studio.useDeviceLocation && !hasLocationPermission()) return Status.PermissionDenied
         return Status.NeedsLocation
     }
 
+    private fun WeatherSnapshot.isStale() = System.currentTimeMillis() - fetchedAtWallMs !in 0L..STALE_MS
+
     suspend fun refresh(force: Boolean = true): WeatherSnapshot? = mutex.withLock {
-        val studio = widgetRepo.currentStudio()
-        val cached = widgetRepo.currentWeather()
+        val state = widgetRepo.currentWeatherState()
+        val studio = state.studio
+        val cached = state.snapshot
         val now = System.currentTimeMillis()
-        if (!force && cached != null && (now - cached.fetchedAtWallMs) < THROTTLE_MS) {
+        if (!force && cached != null && (now - cached.fetchedAtWallMs) in 0L until THROTTLE_MS && cached.aqiFetchedAtWallMs > 0L) {
             return@withLock cached
         }
-        val target = resolveCoordinates(studio.weatherCity, studio.weatherLat, studio.weatherLon, studio.useDeviceLocation)
+        val target = resolveCoordinates(studio.weatherCity, studio.weatherLat, studio.weatherLon, studio.useDeviceLocation, cached)
             ?: return@withLock null
         val fetched = withContext(Dispatchers.IO) { fetchOpenMeteo(target.first, target.second, target.third) }
             ?: return@withLock null
-        widgetRepo.saveWeather(fetched)
-        fetched
+        val aqi = withContext(Dispatchers.IO) { fetchAirQuality(target.second, target.third) }
+        val combined = if (aqi != null) {
+            fetched.copy(
+                usAqi = aqi.usAqi,
+                pm25 = aqi.pm25,
+                pm10 = aqi.pm10,
+                no2 = aqi.no2,
+                o3 = aqi.o3,
+                aqiFetchedAtWallMs = aqi.fetchedAtWallMs,
+            )
+        } else fetched
+        combined.takeIf { widgetRepo.saveWeather(it, state) }
     }
 
     suspend fun searchCities(query: String): List<CityMatch> = withContext(Dispatchers.IO) {
@@ -112,22 +121,35 @@ class WeatherProvider @Inject constructor(
         savedLat: Double?,
         savedLon: Double?,
         useDeviceLocation: Boolean,
+        cached: WeatherSnapshot? = null,
     ): Triple<String, Double, Double>? {
         if (savedLat != null && savedLon != null) {
             return Triple(savedCity.ifBlank { "Selected city" }, savedLat, savedLon)
         }
         if (!useDeviceLocation || !hasLocationPermission()) return null
-        val lm = context.getSystemService(LocationManager::class.java) ?: return null
-        val loc: Location = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER, LocationManager.GPS_PROVIDER)
-            .firstNotNullOfOrNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
-            ?: return null
+        val lm = context.getSystemService(LocationManager::class.java)
+        val providers = buildList {
+            if (Build.VERSION.SDK_INT >= 31) add(LocationManager.FUSED_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            add(LocationManager.PASSIVE_PROVIDER)
+            add(LocationManager.GPS_PROVIDER)
+        }
+        val loc: Location? = lm?.let { mgr ->
+            providers.firstNotNullOfOrNull { p -> runCatching { mgr.getLastKnownLocation(p) }.getOrNull() }
+        }
+        if (loc == null) {
+            // Android 12+ denies background LocationManager noteOp without ACCESS_BACKGROUND_LOCATION;
+            // reuse coordinates previously resolved while foregrounded so background widget syncs keep working.
+            return cached?.let { Triple(it.city.ifBlank { "Current location" }, it.latitude, it.longitude) }
+        }
         val city = withContext(Dispatchers.IO) {
             runCatching {
                 @Suppress("DEPRECATION")
                 Geocoder(context).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()
                     ?.let { it.locality ?: it.subAdminArea ?: it.adminArea }
             }.getOrNull()
-        } ?: "Current location"
+        } ?: cached?.takeIf { it.latitude == loc.latitude && it.longitude == loc.longitude }
+            ?.city?.takeIf { it.isNotBlank() } ?: "Current location"
         return Triple(city, loc.latitude, loc.longitude)
     }
 
@@ -174,6 +196,32 @@ class WeatherProvider @Inject constructor(
             dailyDaysIso = dDays,
             sunriseEpochMs = parseLocalIso(sunriseIso, zoneId),
             sunsetEpochMs = parseLocalIso(sunsetIso, zoneId),
+            fetchedAtWallMs = System.currentTimeMillis(),
+        )
+    }.getOrNull()
+
+    private data class AirQualitySample(
+        val usAqi: Int?,
+        val pm25: Double?,
+        val pm10: Double?,
+        val no2: Double?,
+        val o3: Double?,
+        val fetchedAtWallMs: Long,
+    )
+
+    private fun fetchAirQuality(lat: Double, lon: Double): AirQualitySample? = runCatching {
+        val url = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon" +
+            "&current=us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone&timezone=auto"
+        val body = httpGet(url) ?: return null
+        val cur = JSONObject(body).getJSONObject("current")
+        fun optNum(key: String): Double? = if (cur.has(key) && !cur.isNull(key)) cur.optDouble(key) else null
+        val usAqi = if (cur.has("us_aqi") && !cur.isNull("us_aqi")) cur.optInt("us_aqi") else null
+        AirQualitySample(
+            usAqi = usAqi,
+            pm25 = optNum("pm2_5"),
+            pm10 = optNum("pm10"),
+            no2 = optNum("nitrogen_dioxide"),
+            o3 = optNum("ozone"),
             fetchedAtWallMs = System.currentTimeMillis(),
         )
     }.getOrNull()

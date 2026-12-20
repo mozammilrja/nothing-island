@@ -6,9 +6,11 @@ import android.content.ComponentName
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.island.NothingWeatherService
 import dev.island.data.WidgetRepository
 import dev.island.integrations.HabitProvider
 import dev.island.integrations.WeatherProvider
+import dev.island.model.NothingDailyConfig
 import dev.island.model.SmartSource
 import dev.island.model.SmartWidgetConfig
 import dev.island.model.WidgetCollection
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -42,7 +45,16 @@ class WidgetStudioViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, WidgetStudioState())
 
     private val _liveSnapshot = MutableStateFlow<WidgetSnapshot?>(null)
-    val liveSnapshot: StateFlow<WidgetSnapshot?> = _liveSnapshot.asStateFlow()
+    // Current conditions can change while Studio is behind Nothing Weather.
+    val liveSnapshot: StateFlow<WidgetSnapshot?> = combine(
+        _liveSnapshot, widgetRepo.weather, NothingWeatherService.reading,
+    ) { snapshot, _, observation ->
+        snapshot?.copy(
+            weather = weatherProvider.currentStatus(),
+            nothingWeather = observation,
+            nowElapsedMs = android.os.SystemClock.elapsedRealtime(),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _placed = MutableStateFlow<List<PlacedWidgetItem>>(emptyList())
     val placed: StateFlow<List<PlacedWidgetItem>> = _placed.asStateFlow()
@@ -60,27 +72,52 @@ class WidgetStudioViewModel @Inject constructor(
         viewModelScope.launch {
             _liveSnapshot.value = snapshotBuilder.build(sampleFitness = true, refreshWeatherIfStale = false)
             _habits.value = habitProvider.snapshot(35)
+            val refreshed = snapshotBuilder.build(sampleFitness = true, refreshWeatherIfStale = true)
+            _liveSnapshot.value = refreshed
+            if (refreshed.weather is WeatherProvider.Status.Ready) {
+                WidgetUpdater.updateKinds(
+                    app,
+                    WidgetKind.entries.filter {
+                        it.category == dev.island.model.WidgetCategory.WEATHER ||
+                            it == WidgetKind.NOTHING_DAILY ||
+                            it == WidgetKind.SMART_CONTEXT
+                    },
+                    refreshSources = false,
+                )
+            }
         }
         refreshPlaced()
     }
 
     fun refreshPlaced() {
         val manager = AppWidgetManager.getInstance(app)
+        val state = studio.value
         val out = mutableListOf<PlacedWidgetItem>()
-        for (kind in WidgetKind.entries) {
-            val ids = manager.getAppWidgetIds(ComponentName(app, WidgetProviderRegistry.providerClass(kind)))
-            for (id in ids) out += PlacedWidgetItem(kind, id)
+        for (category in WidgetProviderRegistry.widgetCategories) {
+            val defaultKind = WidgetProviderRegistry.defaultKind(category)
+            val ids = manager.getAppWidgetIds(ComponentName(app, WidgetProviderRegistry.providerClass(category)))
+            for (id in ids) out += PlacedWidgetItem(state.kindFor(defaultKind, id), id)
         }
         _placed.value = out
+    }
+
+    fun switchInstanceKind(appWidgetId: Int, newKind: WidgetKind) {
+        viewModelScope.launch {
+            val cur = studio.value.configFor(newKind)
+            widgetRepo.setInstanceOverride(appWidgetId, newKind, cur)
+            WidgetUpdater.updateIds(app, newKind.category, intArrayOf(appWidgetId))
+            refreshPlaced()
+        }
     }
 
     fun updateStyle(kind: WidgetKind, appWidgetId: Int? = null, transform: (WidgetStyleConfig) -> WidgetStyleConfig) {
         viewModelScope.launch {
             if (appWidgetId != null) {
-                val cur = studio.value.configFor(kind, appWidgetId)
-                widgetRepo.setInstanceOverride(appWidgetId, kind, transform(cur))
+                widgetRepo.updateStudio { it.withInstanceConfig(kind, appWidgetId, transform) }
+                WidgetUpdater.updateIds(app, kind.category, intArrayOf(appWidgetId))
             } else {
                 widgetRepo.updateKindConfig(kind, transform)
+                WidgetUpdater.update(app, kind)
             }
         }
     }
@@ -88,15 +125,22 @@ class WidgetStudioViewModel @Inject constructor(
     fun applyCollectionToAll(collection: WidgetCollection) {
         viewModelScope.launch {
             widgetRepo.updateStudio { it.withCollection(collection) }
+            WidgetUpdater.updateAll(app)
         }
     }
 
     fun resetStyle(kind: WidgetKind, appWidgetId: Int? = null) {
         viewModelScope.launch {
             if (appWidgetId != null) {
-                widgetRepo.clearInstanceOverrides(listOf(appWidgetId))
+                widgetRepo.setInstanceOverride(
+                    appWidgetId,
+                    kind,
+                    WidgetStyleConfig(collection = kind.defaultCollection, sizePreset = kind.defaultSize),
+                )
+                WidgetUpdater.updateIds(app, kind.category, intArrayOf(appWidgetId))
             } else {
                 widgetRepo.resetKind(kind)
+                WidgetUpdater.update(app, kind)
             }
         }
     }
@@ -151,7 +195,7 @@ class WidgetStudioViewModel @Inject constructor(
 
     fun useDeviceLocation(enable: Boolean) {
         viewModelScope.launch {
-            widgetRepo.updateStudio { it.copy(useDeviceLocation = enable, weatherLat = if (enable) null else it.weatherLat, weatherLon = if (enable) null else it.weatherLon) }
+            widgetRepo.setWeatherLocation("", null, null, useDeviceLocation = enable)
             if (enable) {
                 _weatherBusy.value = true
                 weatherProvider.refresh(force = true)
@@ -203,6 +247,42 @@ class WidgetStudioViewModel @Inject constructor(
             widgetRepo.updateStudio { it.copy(dailyStepGoal = goal.coerceIn(1000, 50_000)) }
             refreshLive()
             WidgetUpdater.updateAll(app)
+        }
+    }
+
+    fun updateNothingDaily(transform: (NothingDailyConfig) -> NothingDailyConfig) {
+        viewModelScope.launch {
+            widgetRepo.updateStudio { st ->
+                st.copy(nothingDaily = transform(st.nothingDaily).normalized())
+            }
+            WidgetUpdater.update(app, WidgetKind.NOTHING_DAILY)
+        }
+    }
+
+    fun restoreNothingDailyDefaults(appWidgetId: Int? = null) {
+        viewModelScope.launch {
+            widgetRepo.updateStudio { st ->
+                val defaultStyle = WidgetStyleConfig(
+                    collection = WidgetKind.NOTHING_DAILY.defaultCollection,
+                    sizePreset = WidgetKind.NOTHING_DAILY.defaultSize,
+                )
+                val nextConfigs = st.configs - WidgetKind.NOTHING_DAILY.name
+                val nextOverrides = if (appWidgetId != null) {
+                    st.instanceOverrides + (appWidgetId.toString() to defaultStyle.copy(kindName = WidgetKind.NOTHING_DAILY.name))
+                } else {
+                    st.instanceOverrides.mapValues { (_, ov) ->
+                        if (ov.kindName == WidgetKind.NOTHING_DAILY.name) {
+                            defaultStyle.copy(kindName = WidgetKind.NOTHING_DAILY.name)
+                        } else ov
+                    }
+                }
+                st.copy(
+                    configs = nextConfigs,
+                    instanceOverrides = nextOverrides,
+                    nothingDaily = NothingDailyConfig(),
+                )
+            }
+            WidgetUpdater.update(app, WidgetKind.NOTHING_DAILY)
         }
     }
 }

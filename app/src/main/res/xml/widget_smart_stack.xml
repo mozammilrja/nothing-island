@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/widget_stack"
+    android:previewImage="@drawable/widget_preview_nothing_daily"
+    android:description="@string/widget_stack_desc"
+    android:configure="dev.island.widgets.WidgetConfigureActivity"
+    android:widgetFeatures="reconfigurable"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="145dp"
+    android:minResizeHeight="74dp"
+    android:maxResizeWidth="600dp"
+    android:maxResizeHeight="440dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

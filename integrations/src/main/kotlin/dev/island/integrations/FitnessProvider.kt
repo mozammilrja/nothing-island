@@ -48,7 +48,11 @@ class FitnessProvider @Inject constructor(
     fun hasSensor(): Boolean =
         context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null
 
-    suspend fun sampleAndSnapshot(goal: Int, sampleHardware: Boolean = true): Snapshot {
+    suspend fun sampleAndSnapshot(
+        goal: Int,
+        sampleHardware: Boolean = true,
+        rebootedToday: Boolean = false,
+    ): Snapshot {
         val safeGoal = goal.coerceAtLeast(100)
         if (!hasPermission()) {
             return Snapshot(Availability.PERMISSION_DENIED, 0, safeGoal, emptyList())
@@ -59,7 +63,7 @@ class FitnessProvider @Inject constructor(
         val today = LocalDate.now().toEpochDay()
         if (sampleHardware) {
             val raw = readRawCounterOnce()
-            if (raw != null) recordRawSteps(today, raw)
+            if (raw != null) recordRawSteps(today, raw, rebootedToday = rebootedToday)
         }
         val from = today - 6
         val saved = stepsDao.from(from).associateBy { it.epochDay }
@@ -68,11 +72,19 @@ class FitnessProvider @Inject constructor(
         return Snapshot(Availability.READY, todaySteps, safeGoal, week)
     }
 
-    internal suspend fun recordRawSteps(todayEpochDay: Long, rawCounter: Float): DailyStepsEntity {
+    suspend fun recordRawSteps(
+        todayEpochDay: Long,
+        rawCounter: Float,
+        rebootedToday: Boolean = false,
+    ): DailyStepsEntity {
         val existing = stepsDao.forDay(todayEpochDay)
         val next = if (existing == null) {
             val yesterday = stepsDao.forDay(todayEpochDay - 1)
-            val baseline = if (yesterday != null && rawCounter >= yesterday.lastRaw) yesterday.lastRaw else rawCounter
+            val baseline = when {
+                yesterday != null && rebootedToday -> 0f
+                yesterday != null && rawCounter >= yesterday.lastRaw -> yesterday.lastRaw
+                else -> rawCounter
+            }
             val delta = (rawCounter - baseline).toInt().coerceAtLeast(0)
             DailyStepsEntity(todayEpochDay, delta, baseline, rawCounter)
         } else if (rawCounter < existing.lastRaw) {
@@ -83,6 +95,18 @@ class FitnessProvider @Inject constructor(
         } else {
             val total = (rawCounter - existing.baselineRaw).toInt().coerceAtLeast(existing.steps)
             existing.copy(steps = total, lastRaw = rawCounter)
+        }
+        stepsDao.upsert(next)
+        return next
+    }
+
+    suspend fun recordStepDelta(todayEpochDay: Long, delta: Int): DailyStepsEntity {
+        val existing = stepsDao.forDay(todayEpochDay)
+        val safeDelta = delta.coerceAtLeast(0)
+        val next = if (existing == null) {
+            DailyStepsEntity(todayEpochDay, safeDelta, 0f, safeDelta.toFloat())
+        } else {
+            existing.copy(steps = existing.steps + safeDelta)
         }
         stepsDao.upsert(next)
         return next

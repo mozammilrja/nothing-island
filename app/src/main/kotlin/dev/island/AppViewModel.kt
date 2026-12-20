@@ -33,6 +33,8 @@ data class SetupStatus(
     val phone: Boolean = false,
     val answerCalls: Boolean = false,
     val calendar: Boolean = false,
+    val physicalActivity: Boolean = false,
+    val notificationListenerConnected: Boolean = false,
 ) {
     val essentialsReady get() = accessibility && notificationAccess
 }
@@ -74,6 +76,8 @@ class AppViewModel @Inject constructor(
             phone = SystemStatus.granted(c, android.Manifest.permission.READ_PHONE_STATE),
             answerCalls = SystemStatus.granted(c, android.Manifest.permission.ANSWER_PHONE_CALLS),
             calendar = SystemStatus.granted(c, android.Manifest.permission.READ_CALENDAR),
+            physicalActivity = SystemStatus.granted(c, android.Manifest.permission.ACTIVITY_RECOGNITION),
+            notificationListenerConnected = IslandNotificationListener.instance != null,
         )
         runtime.checkHealth()
     }

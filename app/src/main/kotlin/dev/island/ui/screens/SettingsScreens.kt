@@ -279,12 +279,18 @@ fun SystemActivitiesScreen(vm: AppViewModel, back: () -> Unit) {
 @Composable
 fun PrivacyScreen(vm: AppViewModel, back: () -> Unit) {
     val s = vm.settingsOrNull() ?: return
+    val context = LocalContext.current
     IslandScreen("Privacy", back) {
         item { SwitchRow("Privacy mode", s.privacyMode, { v -> vm.update { it.copy(privacyMode = v) } }, "Hide message text and names everywhere") }
         item { SwitchRow("Hide content on lock screen", s.redactOnLockScreen, { v -> vm.update { it.copy(redactOnLockScreen = v) } }) }
-        item { SwitchRow("App lock", s.appLock, { v -> vm.update { it.copy(appLock = v) } }, "Ask for fingerprint, face or screen lock to open settings") }
+        item {
+            SwitchRow("App lock", s.appLock, { enabled ->
+                if (enabled && !SystemStatus.hasDeviceLock(context)) context.openSettings(SystemStatus.securitySettings())
+                else vm.update { it.copy(appLock = enabled) }
+            }, "Use a fingerprint, face or screen lock to open the app. Set up a screen lock first.")
+        }
         section("What is kept")
-        item { InfoText("Nothing Island has no internet features of its own and no analytics. Notification content is used in memory only. Stored: your settings, timers, countdowns, per-app rules (package names) and content-free diagnostic events.") }
+        item { InfoText("Notification content stays in memory. Settings, timers, countdowns, app rules, widget preferences, fitness records and diagnostic events are stored on this device. Weather, album artwork and update checks can use the internet.") }
     }
 }
 
@@ -325,6 +331,7 @@ fun DndScreen(vm: AppViewModel, back: () -> Unit) {
 fun AccessibilityScreen(vm: AppViewModel, back: () -> Unit) {
     val s = vm.settingsOrNull() ?: return
     IslandScreen("Accessibility", back) {
+        item { SwitchRow("Larger text", s.largeText, { v -> vm.update { it.copy(largeText = v) } }, "Increase text size in menus and settings") }
         item { SwitchRow("Reduce motion", s.reducedMotion, { v -> vm.update { it.copy(reducedMotion = v) } }) }
         item { SwitchRow("High contrast island", s.highContrast, { v -> vm.update { it.copy(highContrast = v) } }, "Adds an outline so the island stands out") }
         item { SwitchRow("Haptics", s.haptics, { v -> vm.update { it.copy(haptics = v) } }) }

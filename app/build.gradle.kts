@@ -43,6 +43,7 @@ dependencies {
     implementation(project(":core:overlay"))
     implementation(project(":integrations"))
     implementation(project(":feature:timer"))
+    implementation(project(":feature:fitness"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.splashscreen)

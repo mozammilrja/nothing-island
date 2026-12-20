@@ -3,7 +3,9 @@ package dev.island.ui.screens
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.DisposableEffect
 import android.Manifest
+import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -40,13 +42,16 @@ import dev.island.designsystem.Gap
 import dev.island.designsystem.InfoRow
 import dev.island.designsystem.IslandColors
 import dev.island.designsystem.IslandScreen
+import dev.island.designsystem.NavRow
 import dev.island.designsystem.PillButton
 import dev.island.designsystem.RowCard
 import dev.island.designsystem.StatusRow
 import dev.island.designsystem.SwitchRow
 import dev.island.designsystem.section
+import dev.island.model.WidgetCategory
 import dev.island.openSettings
 import dev.island.ui.Routes
+import dev.island.widgets.WidgetUpdater
 import kotlinx.coroutines.delay
 
 @Composable
@@ -121,7 +126,12 @@ fun CompatibilityScreen(vm: AppViewModel, back: () -> Unit, next: () -> Unit) {
 @Composable
 fun PermissionsScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit, next: () -> Unit) {
     val st by vm.status.collectAsStateWithLifecycle()
-    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.onPermissionsChanged() }
+    val context = LocalContext.current
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        vm.onPermissionsChanged()
+        if (result[Manifest.permission.ACTIVITY_RECOGNITION] == true) WidgetUpdater.updateFitnessDisplay(context)
+        if (result[Manifest.permission.READ_CALENDAR] == true) WidgetUpdater.updateCategory(context, WidgetCategory.CALENDAR)
+    }
     PollWhileResumed(1500) { vm.refreshStatus() }
     IslandScreen("Permissions", back) {
         section("Required")
@@ -131,10 +141,22 @@ fun PermissionsScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit, 
         item { StatusRow("Run in background", st.batteryUnrestricted, "Keeps the island alive", "Set up") { go(Routes.BATTERY_OPTIMIZATION) } }
         item {
             StatusRow("Island notifications", st.postNotifications, "Timer alarms", "Allow") {
-                request.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                if (Build.VERSION.SDK_INT >= 33 && !st.postNotifications) {
+                    request.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                } else {
+                    context.openSettings(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                    )
+                }
             }
         }
         section("Optional", "Each one only turns on the feature named.")
+        item {
+            StatusRow("Physical activity", st.physicalActivity, "Step counts in Fitness and home screen widgets", "Allow") {
+                request.launch(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION))
+            }
+        }
         item {
             StatusRow("Bluetooth", st.bluetooth, "Earbud connect, disconnect and battery", "Allow") {
                 request.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT))
@@ -148,6 +170,11 @@ fun PermissionsScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Unit, 
         item {
             StatusRow("Calendar", st.calendar, "Upcoming meetings", "Allow") {
                 request.launch(arrayOf(Manifest.permission.READ_CALENDAR))
+            }
+        }
+        item {
+            NavRow("App info", "Manage permissions if Android no longer asks") {
+                context.openSettings(SystemStatus.appDetails(context))
             }
         }
         item {

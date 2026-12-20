@@ -1376,7 +1376,7 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         const val GREEN = 0xFF34C759.toInt()
         const val RED = 0xFFD71921.toInt()
         private const val TINT_RED = 0xFFFF6961.toInt()
-        private val CLOCK_TYPES = setOf(ActivityType.TIMER, ActivityType.STOPWATCH, ActivityType.TIMER_DONE, ActivityType.COUNTDOWN, ActivityType.RECORDING)
+        private val CLOCK_TYPES = setOf(ActivityType.TIMER, ActivityType.STOPWATCH, ActivityType.TIMER_DONE, ActivityType.COUNTDOWN, ActivityType.RECORDING, ActivityType.WORKOUT)
         /** Shared layout grid, in dp. */
         private const val PAD = 24f
         /** Corner radius of every expanded card, in dp. */
@@ -1408,6 +1408,8 @@ class IslandRenderer(context: Context, private val images: ImageSource) : View(c
         private val ACTION_GLYPHS = mapOf(
             "pause" to Glyph.PAUSE, "resume" to Glyph.PLAY, "add" to Glyph.PLUS, "cancel" to Glyph.CLOSE, "stop" to Glyph.CLOSE,
             "sw-pause" to Glyph.PAUSE, "sw-start" to Glyph.PLAY, "sw-reset" to Glyph.CLOSE,
+            "fit-pause" to Glyph.PAUSE, "fit-resume" to Glyph.PLAY, "fit-finish" to Glyph.CHECK,
+            "fit-lap" to Glyph.PLUS, "fit-rest" to Glyph.TIMER,
             "hangup" to Glyph.PHONE_END, "decline" to Glyph.PHONE_END, "answer" to Glyph.PHONE,
         )
         private val WIDE_LABEL = setOf(ActivityType.SYSTEM, ActivityType.BLUETOOTH, ActivityType.MISSED_CALL, ActivityType.AUTH)

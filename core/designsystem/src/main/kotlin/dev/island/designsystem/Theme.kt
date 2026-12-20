@@ -35,21 +35,23 @@ object IslandColors {
     val Warning get() = Orange
     val Error get() = Red
 
-    // Dark
-    val DarkBackground = Color(0xFF101010)
-    val DarkSurface = Color(0xFF181818)
-    val DarkElevated = Color(0xFF242424)
-    val DarkSecondaryText = Color(0xFFB3B3B3)
-    val DarkBorder = Color(0xFF333333)
+    // Dark (Stitch Nothing OS Industrial Monochrome)
+    val DarkBackground = Color(0xFF080808)
+    val DarkSurface = Color(0xFF171717)
+    val DarkElevated = Color(0xFF222222)
+    val DarkSurfaceHighest = Color(0xFF2A2A2A)
+    val DarkSecondaryText = Color(0xFFA0A0A0)
+    val DarkMuted = Color(0xFF666666)
+    val DarkBorder = Color(0xFF303030)
     // AMOLED
-    val AmoledSurface = Color(0xFF0D0D0D)
+    val AmoledSurface = Color(0xFF101010)
     val AmoledElevated = Color(0xFF171717)
     // Light
     val LightBackground = Color(0xFFF5F5F5)
     val LightSurface = Color(0xFFFFFFFF)
-    val LightElevated = Color(0xFFEDEDED)
+    val LightElevated = Color(0xFFEAEAEA)
     val Ink = Color(0xFF111111)
-    val LightSecondaryText = Color(0xFF555555)
+    val LightSecondaryText = Color(0xFF666666)
     val LightBorder = Color(0xFFD9D9D9)
 }
 
@@ -61,6 +63,22 @@ val DotMatrix = FontFamily(
         weight = FontWeight.Bold,
         variationSettings = FontVariation.Settings(FontVariation.weight(700), FontVariation.Setting("ROND", 100f)),
     ),
+)
+
+/** Stitch Fitness dot-matrix display face (DotGothic16, SIL Open Font License). */
+val FitnessDotGothic = FontFamily(
+    Font(R.font.dotgothic16, weight = FontWeight.Normal),
+    Font(R.font.dotgothic16, weight = FontWeight.Medium),
+    Font(R.font.dotgothic16, weight = FontWeight.SemiBold),
+    Font(R.font.dotgothic16, weight = FontWeight.Bold),
+)
+
+/** Stitch Fitness monospace label & tabular numeral face (JetBrains Mono, SIL Open Font License). */
+val JetBrainsMono = FontFamily(
+    Font(R.font.jetbrainsmono_regular, weight = FontWeight.Normal),
+    Font(R.font.jetbrainsmono_medium, weight = FontWeight.Medium),
+    Font(R.font.jetbrainsmono_medium, weight = FontWeight.SemiBold),
+    Font(R.font.jetbrainsmono_medium, weight = FontWeight.Bold),
 )
 
 private fun darkScheme(accent: Color, background: Color, surface: Color, elevated: Color) = darkColorScheme(

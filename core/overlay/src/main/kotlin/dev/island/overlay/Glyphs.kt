@@ -229,6 +229,64 @@ class Glyphs {
                 poly(c, x - s * 0.5f, y + s * 0.3f, x - s * 0.5f, y + s * 0.9f, x, y + s * 0.4f)
             }
             Glyph.APP -> c.drawRoundRect(x - s * 0.8f, y - s * 0.8f, x + s * 0.8f, y + s * 0.8f, s * 0.3f, s * 0.3f, fill)
+            Glyph.WALK, Glyph.RUN -> {
+                c.drawCircle(x + s * 0.1f, y - s * 0.65f, s * 0.22f, fill)
+                c.drawLine(x + s * 0.05f, y - s * 0.35f, x - s * 0.1f, y + s * 0.15f, stroke)
+                c.drawLine(x - s * 0.55f, y - s * 0.05f, x + s * 0.5f, y - s * 0.2f, stroke)
+                c.drawLine(x - s * 0.1f, y + s * 0.15f, x - s * 0.5f, y + s * 0.85f, stroke)
+                c.drawLine(x - s * 0.1f, y + s * 0.15f, x + s * (if (g == Glyph.RUN) 0.65f else 0.4f), y + s * 0.8f, stroke)
+            }
+            Glyph.BIKE -> {
+                c.drawCircle(x - s * 0.52f, y + s * 0.35f, s * 0.35f, stroke)
+                c.drawCircle(x + s * 0.52f, y + s * 0.35f, s * 0.35f, stroke)
+                path.reset()
+                path.moveTo(x - s * 0.52f, y + s * 0.35f); path.lineTo(x - s * 0.05f, y - s * 0.3f)
+                path.lineTo(x + s * 0.42f, y - s * 0.25f); path.lineTo(x + s * 0.52f, y + s * 0.35f)
+                c.drawPath(path, stroke)
+            }
+            Glyph.DUMBBELL -> {
+                c.drawLine(x - s * 0.55f, y, x + s * 0.55f, y, stroke)
+                c.drawRoundRect(x - s * 0.82f, y - s * 0.5f, x - s * 0.48f, y + s * 0.5f, s * 0.1f, s * 0.1f, fill)
+                c.drawRoundRect(x + s * 0.48f, y - s * 0.5f, x + s * 0.82f, y + s * 0.5f, s * 0.1f, s * 0.1f, fill)
+            }
+            Glyph.FLAME -> {
+                path.reset()
+                path.moveTo(x, y - s * 0.9f)
+                path.quadTo(x + s * 0.85f, y - s * 0.1f, x + s * 0.45f, y + s * 0.7f)
+                path.quadTo(x, y + s * 0.95f, x - s * 0.45f, y + s * 0.7f)
+                path.quadTo(x - s * 0.85f, y - s * 0.1f, x, y - s * 0.9f)
+                path.close()
+                c.drawPath(path, fill)
+            }
+            Glyph.DROP -> {
+                path.reset()
+                path.moveTo(x, y - s * 0.9f)
+                path.quadTo(x + s * 0.75f, y + s * 0.1f, x + s * 0.5f, y + s * 0.6f)
+                path.quadTo(x, y + s * 0.95f, x - s * 0.5f, y + s * 0.6f)
+                path.quadTo(x - s * 0.75f, y + s * 0.1f, x, y - s * 0.9f)
+                path.close()
+                c.drawPath(path, fill)
+            }
+            Glyph.LOTUS -> {
+                r.set(x - s * 0.35f, y - s * 0.75f, x + s * 0.35f, y + s * 0.6f)
+                c.drawOval(r, stroke)
+                c.drawLine(x - s * 0.75f, y + s * 0.4f, x + s * 0.75f, y + s * 0.4f, stroke)
+            }
+            Glyph.TROPHY -> {
+                c.drawRoundRect(x - s * 0.55f, y - s * 0.8f, x + s * 0.55f, y + s * 0.1f, s * 0.25f, s * 0.25f, stroke)
+                c.drawLine(x, y + s * 0.1f, x, y + s * 0.65f, stroke)
+                c.drawLine(x - s * 0.45f, y + s * 0.75f, x + s * 0.45f, y + s * 0.75f, stroke)
+            }
+            Glyph.HEART_PULSE -> {
+                path.reset()
+                path.moveTo(x - s * 0.85f, y)
+                path.lineTo(x - s * 0.35f, y)
+                path.lineTo(x - s * 0.1f, y - s * 0.65f)
+                path.lineTo(x + s * 0.18f, y + s * 0.65f)
+                path.lineTo(x + s * 0.42f, y)
+                path.lineTo(x + s * 0.85f, y)
+                c.drawPath(path, stroke)
+            }
         }
     }
 

@@ -36,11 +36,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.island.designsystem.IslandTheme
 import dev.island.designsystem.PillButton
+import dev.island.fitness.sensors.FitnessTrackerEngine
 import dev.island.model.ThemeResolver
 import dev.island.ui.IslandNavHost
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject lateinit var trackerEngine: FitnessTrackerEngine
     private val vm: AppViewModel by viewModels()
     private val unlocked = mutableStateOf(false)
     private var prompting = false
@@ -51,7 +54,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         splash.setKeepOnScreenCondition { vm.settings.value == null }
         enableEdgeToEdge()
-        startRoute.value = intent.getStringExtra(EXTRA_ROUTE)
+        // Navigation restores its own back stack. Only restore a link still waiting for setup or unlock.
+        startRoute.value = if (savedInstanceState == null) intent.getStringExtra(EXTRA_ROUTE)
+            else savedInstanceState.getString(EXTRA_ROUTE)
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val s = settings ?: return@setContent
@@ -64,12 +69,15 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !isDark
                 }
             }
-            IslandTheme(s.themeMode, s.customAccent) {
+            IslandTheme(s.themeMode, s.customAccent, largeText = s.largeText) {
                 val bg = MaterialTheme.colorScheme.background
                 SideEffect { window.setBackgroundDrawable(ColorDrawable(bg.toArgb())) }
                 val isUnlocked by unlocked
                 Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
-                    if (s.appLock && !isUnlocked) LockedScreen { authenticate() }
+                    if (s.appLock && !isUnlocked) LockedScreen {
+                        if (SystemStatus.hasDeviceLock(this)) authenticate()
+                        else openSettings(SystemStatus.securitySettings())
+                    }
                     else IslandNavHost(vm, onboarded = s.onboardingDone, deepLink = startRoute.value) { startRoute.value = null }
                 }
             }
@@ -78,13 +86,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        startRoute.value = intent.getStringExtra(EXTRA_ROUTE)
+        intent.getStringExtra(EXTRA_ROUTE)?.let { startRoute.value = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(EXTRA_ROUTE, startRoute.value)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
         super.onResume()
         vm.refreshStatus()
-        if (vm.settings.value?.appLock == true && !unlocked.value) authenticate()
+        trackerEngine.startMonitoring()
+        dev.island.widgets.WidgetUpdater.syncWeatherOnForeground(this)
+        if (vm.settings.value?.appLock == true && !unlocked.value && SystemStatus.hasDeviceLock(this)) authenticate()
     }
 
     override fun onStop() {
@@ -119,6 +134,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_ROUTE = "route"
         const val ROUTE_TIMER = "timer"
+        const val ROUTE_FITNESS = "fitness"
         const val ROUTE_TROUBLESHOOTING = "troubleshooting"
 
         fun intent(c: Context, route: String) = Intent(c, MainActivity::class.java)
@@ -132,10 +148,11 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun LockedScreen(onUnlock: () -> Unit) {
+    val hasDeviceLock = SystemStatus.hasDeviceLock(androidx.compose.ui.platform.LocalContext.current)
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text("LOCKED", style = MaterialTheme.typography.displayLarge)
-            PillButton("Unlock", primary = true, onClick = onUnlock)
+            PillButton(if (hasDeviceLock) "Unlock" else "Set up screen lock", primary = true, onClick = onUnlock)
         }
     }
 }

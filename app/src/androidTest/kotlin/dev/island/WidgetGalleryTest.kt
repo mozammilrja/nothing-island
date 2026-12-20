@@ -9,8 +9,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.island.integrations.FitnessProvider
 import dev.island.integrations.WeatherProvider
+import dev.island.model.AirQualityStandard
+import dev.island.model.DailyClockFormat
+import dev.island.model.DailyDotDensity
+import dev.island.model.DailyTempUnit
 import dev.island.model.IslandMode
 import dev.island.model.IslandUiState
+import dev.island.model.NothingDailyConfig
+import dev.island.model.NothingDailyTheme
 import dev.island.model.SmartSource
 import dev.island.model.SmartWidgetConfig
 import dev.island.model.WidgetCollection
@@ -18,6 +24,7 @@ import dev.island.model.WidgetKind
 import dev.island.model.WidgetSizePreset
 import dev.island.model.WidgetStyleConfig
 import dev.island.widgets.WidgetRendererHub
+import dev.island.widgets.NothingWeatherReading
 import dev.island.widgets.WidgetPalette
 import dev.island.widgets.WidgetSnapshot
 import org.junit.Assert.assertFalse
@@ -239,6 +246,177 @@ class WidgetGalleryTest {
             WidgetStyleConfig(sizePreset = WidgetSizePreset.SQUARE_2X2), snap = emptySnap)
         renderAndCheck("states", "habits_empty", "No habits yet", WidgetKind.PROD_HABITS,
             WidgetStyleConfig(sizePreset = WidgetSizePreset.WIDE_4X2), snap = emptySnap)
+
+        // 7. Stitch composite sheet of all 20 native Fitness launcher widgets
+        run {
+            val hub = WidgetRendererHub(ctx)
+            val kinds = WidgetKind.entries.filter { it.category == dev.island.model.WidgetCategory.FITNESS }
+            val sheetW = 920
+            val cardW = 430
+            val cardH = 210
+            val gap = 20
+            val rows = (kinds.size + 1) / 2
+            val sheet = Bitmap.createBitmap(sheetW, rows * (cardH + gap) + gap, Bitmap.Config.ARGB_8888)
+            val sc = Canvas(sheet).apply { drawColor(0xFF080808.toInt()) }
+            kinds.forEachIndexed { idx, kind ->
+                val st = WidgetStyleConfig(collection = kind.defaultCollection, sizePreset = WidgetSizePreset.WIDE_4X2)
+                val frame = hub.draw(kind, 344f, 168f, st, sample, drawChronoTime = true, forceDark = true).frame
+                val col = idx % 2
+                val row = idx / 2
+                val left = gap + col * (cardW + gap)
+                val top = gap + row * (cardH + gap)
+                val dst = RectF(left.toFloat(), top.toFloat(), (left + cardW).toFloat(), (top + cardH).toFloat())
+                sc.drawBitmap(frame.bitmap, null, dst, null)
+                frame.bitmap.recycle()
+            }
+            val stitchDir = File(ctx.filesDir, "stitch_screens").apply { mkdirs() }
+            java.io.FileOutputStream(File(stitchDir, "nothing_launcher_fitness_widgets.png")).use { out ->
+                sheet.compress(Bitmap.CompressFormat.PNG, 95, out)
+            }
+            sheet.recycle()
+        }
+
+        // 8. Nothing Daily Flagship Widget: all 6 sizes (2x1, 2x2, 4x1, 4x2, 4x3, 4x4), 5 themes, all 20 states + composite verification sheets
+        run {
+            val hub = WidgetRendererHub(ctx)
+            val dailySizes = WidgetSizePreset.entries
+            for (sz in dailySizes) {
+                val st = WidgetStyleConfig(sizePreset = sz)
+                renderAndCheck("nothing_daily_sizes", "daily_${sz.label}", "Nothing Daily ${sz.label}", WidgetKind.NOTHING_DAILY, st)
+                // Also verify hit bounds cleanly at 2x1/2x2/4x1/4x2/4x3/4x4
+                val f = hub.draw(WidgetKind.NOTHING_DAILY, sz.widthDp, sz.heightDp, st, sample, drawChronoTime = true).frame
+                val ids = f.hits.map { it.id }.toSet()
+                f.bitmap.recycle()
+                assertTrue("Missing hits at ${sz.label}: $ids", ids.containsAll(setOf("daily:clock", "daily:date", "daily:weather", "daily:aqi", "daily:steps")))
+            }
+            for (th in NothingDailyTheme.entries) {
+                val st = WidgetStyleConfig(sizePreset = WidgetSizePreset.LARGE_4X3)
+                val snapTheme = sample.copy(dailyConfig = NothingDailyConfig(theme = th, dotDensity = DailyDotDensity.DENSE))
+                renderAndCheck(
+                    "nothing_daily_themes",
+                    "daily_${th.name.lowercase()}",
+                    "Nothing Daily ${th.label}",
+                    WidgetKind.NOTHING_DAILY,
+                    st,
+                    snap = snapTheme,
+                    dark = th != NothingDailyTheme.PURE_WHITE,
+                    wallpaperBg = th == NothingDailyTheme.TRANSPARENT,
+                )
+            }
+
+            // Export crisp 4x3 widget picker preview bitmap
+            val pickerFrame = hub.draw(WidgetKind.NOTHING_DAILY, 344f, 256f, WidgetStyleConfig(sizePreset = WidgetSizePreset.LARGE_4X3), sample, drawChronoTime = true, forceDark = true).frame
+            val stitchDir = File(ctx.filesDir, "stitch_screens").apply { mkdirs() }
+            java.io.FileOutputStream(File(stitchDir, "nothing_daily_picker_preview.png")).use { out ->
+                pickerFrame.bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            pickerFrame.bitmap.recycle()
+
+            // Verify 5 distinct independent hit zones on Nothing Daily
+            val hitIds = hub.draw(WidgetKind.NOTHING_DAILY, 344f, 256f, WidgetStyleConfig(sizePreset = WidgetSizePreset.LARGE_4X3), sample, drawChronoTime = true).frame.also {
+                it.bitmap.recycle()
+            }.hits.map { it.id }.toSet()
+            assertTrue("Missing Nothing Daily hits: $hitIds", hitIds.containsAll(setOf("daily:clock", "daily:date", "daily:weather", "daily:aqi", "daily:steps")))
+
+            // All 20+ required states
+            val readyW = (sample.weather as WeatherProvider.Status.Ready).snapshot
+            val dailyStates: List<Pair<String, WidgetSnapshot>> = listOf(
+                "01_daytime_clear" to sample.copy(weather = WeatherProvider.Status.Ready(readyW.copy(weatherCode = 0, isDay = true), false)),
+                "02_night_clear" to sample.copy(weather = WeatherProvider.Status.Ready(readyW.copy(weatherCode = 0, isDay = false), false)),
+                "03_cloudy" to sample.copy(weather = WeatherProvider.Status.Ready(readyW.copy(weatherCode = 3), false)),
+                "04_rainy" to sample.copy(weather = WeatherProvider.Status.Ready(readyW.copy(weatherCode = 63), false)),
+                "05_fog_haze" to sample.copy(weather = WeatherProvider.Status.Ready(readyW.copy(weatherCode = 45), false)),
+                "06_aqi_good" to sample.copy(weather = WeatherProvider.Status.Ready(readyW.copy(usAqi = 28, pm25 = 12.0, pm10 = 24.0), false)),
+                "07_aqi_moderate" to sample.copy(weather = WeatherProvider.Status.Ready(readyW.copy(usAqi = 88, pm25 = 68.0, pm10 = 120.0), false)),
+                "08_aqi_poor" to sample.copy(weather = WeatherProvider.Status.Ready(readyW.copy(usAqi = 176, pm25 = 104.2, pm10 = 178.0), false)),
+                "09_aqi_severe" to sample.copy(weather = WeatherProvider.Status.Ready(readyW.copy(usAqi = 340, pm25 = 290.0, pm10 = 445.0), false)),
+                "10_steps_goal_hit" to sample.copy(fitness = sample.fitness.copy(todaySteps = 10420, goal = 8000)),
+                "11_steps_no_data" to sample.copy(fitness = FitnessProvider.Snapshot(FitnessProvider.Availability.SENSOR_UNAVAILABLE, 0, 8000, emptyList())),
+                "12_fitness_denied" to sample.copy(fitness = FitnessProvider.Snapshot(FitnessProvider.Availability.PERMISSION_DENIED, 0, 8000, emptyList())),
+                "13_location_denied" to sample.copy(weather = WeatherProvider.Status.PermissionDenied),
+                "14_offline" to sample.copy(weather = WeatherProvider.Status.Offline),
+                "15_aqi_unavailable" to sample.copy(weather = WeatherProvider.Status.Ready(readyW.copy(usAqi = null, pm25 = null, pm10 = null, no2 = null, o3 = null, aqiFetchedAtWallMs = 0L), false)),
+                "16_cached_stale" to sample.copy(weather = WeatherProvider.Status.Ready(readyW, stale = true)),
+                "17_loading" to sample.copy(weatherLoading = true),
+                "18_12h_fahrenheit_us_aqi" to sample.copy(dailyConfig = NothingDailyConfig(clockFormat = DailyClockFormat.H12, tempUnit = DailyTempUnit.FAHRENHEIT, aqiStandard = AirQualityStandard.US_EPA, showCityName = false)),
+                "19_nothing_weather" to sample.copy(nothingWeather = NothingWeatherReading(
+                    readyW.city, 15.0, 10.0, 21.0, "Hazy sunshine", sample.nowWallMs, sample.nowElapsedMs,
+                )),
+            )
+            dailyStates.forEach { (sname, ssnap) ->
+                renderAndCheck("nothing_daily_states", sname, "Nothing Daily $sname", WidgetKind.NOTHING_DAILY, WidgetStyleConfig(sizePreset = WidgetSizePreset.LARGE_4X3), snap = ssnap)
+            }
+
+            // Composite sheet 1: Compact sizes (2x1, 2x2, 4x1), Wide sizes (4x2, 4x3, 4x4), + 5 Themes
+            val sW = 1120
+            val sBitmap = Bitmap.createBitmap(sW, 1480, Bitmap.Config.ARGB_8888)
+            val c1 = Canvas(sBitmap).apply { drawColor(0xFF0A0A0C.toInt()) }
+            val topSizes = listOf(WidgetSizePreset.COMPACT_2X1, WidgetSizePreset.SQUARE_2X2, WidgetSizePreset.WIDE_4X1)
+            var tx = 24f
+            topSizes.forEach { sz ->
+                val bmp = hub.draw(WidgetKind.NOTHING_DAILY, sz.widthDp, sz.heightDp, WidgetStyleConfig(sizePreset = sz), sample, drawChronoTime = true, forceDark = true).frame.bitmap
+                val dstW = sz.widthDp
+                val dstH = sz.heightDp
+                c1.drawBitmap(bmp, null, RectF(tx, 24f, tx + dstW, 24f + dstH), null)
+                bmp.recycle()
+                tx += dstW + 24f
+            }
+            val midSizes = listOf(WidgetSizePreset.WIDE_4X2, WidgetSizePreset.LARGE_4X3, WidgetSizePreset.EXPANDED_4X4)
+            var curX = 24f
+            midSizes.forEach { sz ->
+                val bmp = hub.draw(WidgetKind.NOTHING_DAILY, sz.widthDp, sz.heightDp, WidgetStyleConfig(sizePreset = sz), sample, drawChronoTime = true, forceDark = true).frame.bitmap
+                val aspect = bmp.height.toFloat() / bmp.width.toFloat()
+                val dstW = 340f
+                val dstH = dstW * aspect
+                c1.drawBitmap(bmp, null, RectF(curX, 220f, curX + dstW, 220f + dstH), null)
+                bmp.recycle()
+                curX += dstW + 24f
+            }
+            NothingDailyTheme.entries.forEachIndexed { idx, th ->
+                val col = idx % 3
+                val row = idx / 3
+                val left = 24f + col * 364f
+                val top = 600f + row * 290f
+                if (th == NothingDailyTheme.TRANSPARENT) {
+                    val wpPaint = android.graphics.Paint().apply { color = 0xFF283D32.toInt() }
+                    c1.drawRoundRect(RectF(left - 8f, top - 8f, left + 348f, top + 264f), 20f, 20f, wpPaint)
+                }
+                val f = hub.draw(
+                    WidgetKind.NOTHING_DAILY,
+                    344f,
+                    256f,
+                    WidgetStyleConfig(sizePreset = WidgetSizePreset.LARGE_4X3),
+                    sample.copy(dailyConfig = NothingDailyConfig(theme = th)),
+                    drawChronoTime = true,
+                    forceDark = th != NothingDailyTheme.PURE_WHITE,
+                ).frame.bitmap
+                c1.drawBitmap(f, null, RectF(left, top, left + 340f, top + 254f), null)
+                f.recycle()
+            }
+            java.io.FileOutputStream(File(stitchDir, "nothing_daily_sizes_themes.png")).use { out ->
+                sBitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+            }
+            sBitmap.recycle()
+
+            // Composite sheet 2: States matrix (first 12 critical states in 3x4 grid)
+            val mCols = 3
+            val mRows = (dailyStates.size + mCols - 1) / mCols
+            val mBitmap = Bitmap.createBitmap(1120, mRows * 270 + 24, Bitmap.Config.ARGB_8888)
+            val c2 = Canvas(mBitmap).apply { drawColor(0xFF0A0A0C.toInt()) }
+            dailyStates.forEachIndexed { idx, (_, ssnap) ->
+                val col = idx % mCols
+                val row = idx / mCols
+                val left = 24f + col * 364f
+                val top = 20f + row * 270f
+                val f = hub.draw(WidgetKind.NOTHING_DAILY, 344f, 256f, WidgetStyleConfig(sizePreset = WidgetSizePreset.LARGE_4X3), ssnap, drawChronoTime = true, forceDark = true).frame.bitmap
+                c2.drawBitmap(f, null, RectF(left, top, left + 340f, top + 254f), null)
+                f.recycle()
+            }
+            java.io.FileOutputStream(File(stitchDir, "nothing_daily_states_matrix.png")).use { out ->
+                mBitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+            }
+            mBitmap.recycle()
+        }
 
         File(root, "manifest.tsv").writeText(manifest.toString())
         assertTrue("Widget gallery defects:\n" + failures.joinToString("\n"), failures.isEmpty())

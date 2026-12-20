@@ -18,8 +18,8 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +27,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.currentBackStackEntryAsState
 import dev.island.designsystem.NavTab
 import dev.island.designsystem.NothingNavigationBar
@@ -40,6 +41,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.navigation.compose.rememberNavController
 import dev.island.AppViewModel
+import dev.island.fitness.ui.FitnessRoutes
+import dev.island.fitness.ui.FitnessSubDestination
+import dev.island.fitness.ui.FitnessTabScreen
+import dev.island.model.ThemeMode
 import dev.island.timer.TimerScreen
 import dev.island.ui.screens.*
 
@@ -80,7 +85,10 @@ object Routes {
     const val LOCK_SCREEN = "lock_screen"
     const val DND = "dnd"
     const val PERFORMANCE = "performance"
+    const val FITNESS = FitnessRoutes.SUMMARY
     const val WIDGETS = "widgets"
+    const val DAILY_WEATHER = "daily_weather"
+    const val DAILY_AQI = "daily_aqi"
     const val WIDGET_DETAIL = "widget_detail/{kind}/{id}"
     fun widgetDetail(kind: dev.island.model.WidgetKind, appWidgetId: Int? = null) =
         "widget_detail/${kind.name}/${appWidgetId ?: -1}"
@@ -95,9 +103,12 @@ object Routes {
 @Composable
 fun IslandNavHost(vm: AppViewModel, onboarded: Boolean, deepLink: String?, onDeepLinkHandled: () -> Unit) {
     val nav = rememberNavController()
-    LaunchedEffect(deepLink) {
+    LaunchedEffect(deepLink, onboarded) {
         if (deepLink != null && onboarded) {
-            nav.navigate(deepLink) { launchSingleTop = true }
+            // A pinned widget may outlive the destination it was created for.
+            if (deepLink.isNotBlank() && nav.graph.findNode(deepLink) != null) {
+                nav.navigate(deepLink) { launchSingleTop = true }
+            }
             onDeepLinkHandled()
         }
     }
@@ -146,7 +157,7 @@ fun IslandNavHost(vm: AppViewModel, onboarded: Boolean, deepLink: String?, onDee
         }
         page(Routes.DASHBOARD) { DashboardScreen(vm, go) }
         page(Routes.ACTIVITIES) { ActivitiesHubScreen(go) }
-        page(Routes.APPEARANCE_HUB) { AppearanceHubScreen(go) }
+        page(Routes.APPEARANCE_HUB) { AppearanceHubScreen(go, back) }
         page(Routes.SETTINGS) { SettingsHubScreen(go) }
         page(Routes.PREVIEW) { PreviewScreen(vm, back) }
         page(Routes.APPEARANCE) { AppearanceScreen(vm, back) }
@@ -171,9 +182,57 @@ fun IslandNavHost(vm: AppViewModel, onboarded: Boolean, deepLink: String?, onDee
         page(Routes.PERFORMANCE) { PerformanceScreen(vm, back) }
         page(Routes.ACCESSIBILITY) { AccessibilityScreen(vm, back) }
         page(Routes.TROUBLESHOOTING) { TroubleshootingScreen(vm, back, go) }
+        page(Routes.FITNESS) {
+            val s by vm.settings.collectAsStateWithLifecycle()
+            val sysDark = androidx.compose.foundation.isSystemInDarkTheme()
+            FitnessTabScreen(
+                themeMode = s?.themeMode ?: ThemeMode.SYSTEM,
+                onNavigate = go,
+                onToggleTheme = {
+                    vm.update {
+                        val isDark = dev.island.model.ThemeResolver.isDark(it.themeMode, sysDark)
+                        it.copy(themeMode = if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
+                    }
+                },
+            )
+        }
+        listOf(
+            FitnessRoutes.DETAIL, FitnessRoutes.WORKOUT_DETAIL, FitnessRoutes.WORKOUT_PRESET,
+            FitnessRoutes.CALENDAR, FitnessRoutes.WORKOUTS, FitnessRoutes.ACTIVE_WORKOUT,
+            FitnessRoutes.EXERCISES, FitnessRoutes.NUTRITION, FitnessRoutes.HYDRATION,
+            FitnessRoutes.SLEEP, FitnessRoutes.BODY, FitnessRoutes.RECOVERY,
+            FitnessRoutes.TRENDS, FitnessRoutes.AWARDS, FitnessRoutes.CATEGORIES,
+            FitnessRoutes.PROFILE, FitnessRoutes.FOCUS_SETUP, FitnessRoutes.GOAL_SETUP,
+            FitnessRoutes.REST_TIMER, FitnessRoutes.ISLAND_STATES, FitnessRoutes.OS_WIDGETS,
+        ).forEach { fitRoute ->
+            composable(fitRoute) { entry ->
+                val s by vm.settings.collectAsStateWithLifecycle()
+                val sysDark = androidx.compose.foundation.isSystemInDarkTheme()
+                val arg = when (fitRoute) {
+                    FitnessRoutes.DETAIL -> entry.arguments?.getString("metric")
+                    FitnessRoutes.WORKOUT_DETAIL -> entry.arguments?.getString("id")
+                    FitnessRoutes.WORKOUT_PRESET -> entry.arguments?.getString("type")
+                    else -> null
+                }
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    FitnessSubDestination(
+                        fitRoute, s?.themeMode ?: ThemeMode.SYSTEM, arg.orEmpty(), go, back,
+                        onOpenWidgetStudio = { go(Routes.WIDGETS) },
+                        onToggleTheme = {
+                            vm.update {
+                                val isDark = dev.island.model.ThemeResolver.isDark(it.themeMode, sysDark)
+                                it.copy(themeMode = if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
+                            }
+                        },
+                    )
+                }
+            }
+        }
         page(Routes.WIDGETS) {
             WidgetsScreen(vm, onCustomize = { kind, id -> go(Routes.widgetDetail(kind, id)) })
         }
+        page(Routes.DAILY_WEATHER) { DailyWeatherDetailScreen(onBack = back) }
+        page(Routes.DAILY_AQI) { DailyAqiDetailScreen(onBack = back) }
         composable(Routes.WIDGET_DETAIL) { entry ->
             val kind = entry.arguments?.getString("kind").orEmpty()
             val id = entry.arguments?.getString("id")?.toIntOrNull()?.takeIf { it > 0 }
@@ -192,8 +251,8 @@ fun IslandNavHost(vm: AppViewModel, onboarded: Boolean, deepLink: String?, onDee
 private val TABS = listOf(
     NavTab(Routes.DASHBOARD, "Home", Icons.Default.Home),
     NavTab(Routes.ACTIVITIES, "Activities", Icons.Default.Bolt),
+    NavTab(Routes.FITNESS, "Fitness", Icons.Default.FitnessCenter),
     NavTab(Routes.WIDGETS, "Widgets", Icons.Default.Widgets),
-    NavTab(Routes.APPEARANCE_HUB, "Appearance", Icons.Default.Palette),
     NavTab(Routes.SETTINGS, "Settings", Icons.Default.Settings),
 )
 private val TAB_ROUTES = TABS.map { it.route }.toSet()

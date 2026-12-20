@@ -81,7 +81,19 @@ fun IslandScreen(
             TopAppBar(
                 title = { Text(title.uppercase(), style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    if (onBack != null) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp)
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .border(0.85.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
                 },
                 actions = { actions() },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
@@ -91,7 +103,7 @@ fun IslandScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             content = content,
         )
     }
@@ -115,6 +127,7 @@ fun RowCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, conten
             .fillMaxWidth()
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(0.85.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.75f), shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) { content() }
@@ -325,19 +338,35 @@ data class NavTab(val route: String, val label: String, val icon: ImageVector)
 @Composable
 fun NothingNavigationBar(tabs: List<NavTab>, selected: String?, onSelect: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    androidx.compose.material3.NavigationBar(containerColor = cs.background, tonalElevation = 0.dp) {
-        tabs.forEach { t ->
-            NavigationBarItem(
-                selected = t.route == selected,
-                onClick = { if (t.route != selected) onSelect(t.route) },
-                icon = { Icon(t.icon, contentDescription = null) },
-                label = { Text(t.label, style = MaterialTheme.typography.labelMedium) },
-                colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
-                    selectedIconColor = cs.primary, selectedTextColor = cs.onBackground,
-                    indicatorColor = cs.surfaceVariant,
-                    unselectedIconColor = cs.onSurfaceVariant, unselectedTextColor = cs.onSurfaceVariant,
-                ),
-            )
+    val compact = tabs.size >= 6
+    val labelStyle = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium
+    Column(Modifier.fillMaxWidth().background(cs.background)) {
+        Box(Modifier.fillMaxWidth().height(0.85.dp).background(cs.outline))
+        androidx.compose.material3.NavigationBar(containerColor = cs.background, tonalElevation = 0.dp) {
+            tabs.forEach { t ->
+                val isSel = t.route == selected
+                NavigationBarItem(
+                    selected = isSel,
+                    onClick = { if (!isSel) onSelect(t.route) },
+                    icon = { Icon(t.icon, contentDescription = null) },
+                    label = {
+                        Text(
+                            t.label,
+                            style = labelStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    },
+                    colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                        selectedIconColor = cs.secondary,
+                        selectedTextColor = cs.onBackground,
+                        indicatorColor = cs.surfaceContainerHigh,
+                        unselectedIconColor = cs.onSurfaceVariant,
+                        unselectedTextColor = cs.onSurfaceVariant,
+                    ),
+                )
+            }
         }
     }
 }

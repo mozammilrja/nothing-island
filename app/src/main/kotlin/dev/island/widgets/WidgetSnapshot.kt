@@ -14,13 +14,15 @@ import dev.island.model.EarbudBattery
 import dev.island.model.IslandMode
 import dev.island.model.IslandSettings
 import dev.island.model.IslandUiState
+import dev.island.model.NothingDailyConfig
 import dev.island.model.SmartWidgetConfig
 import dev.island.model.WaveformStyle
+import dev.island.model.WidgetStyleConfig
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-/** Unified read-only data bundle rendered by all 40 widgets and Smart Context. */
+/** Unified read-only data bundle rendered by all widgets and Smart Context. */
 data class WidgetSnapshot(
     val nowWallMs: Long,
     val nowElapsedMs: Long,
@@ -46,10 +48,44 @@ data class WidgetSnapshot(
     val network: SystemTelemetryProvider.NetworkSnapshot,
     val habits: HabitProvider.Snapshot,
     val fitness: FitnessProvider.Snapshot,
+    val fitnessRich: FitnessDetails = FitnessDetails(),
     val islandState: IslandUiState,
     val islandSettings: IslandSettings,
     val smartConfig: SmartWidgetConfig,
+    val dailyConfig: NothingDailyConfig = NothingDailyConfig(),
+    val weatherLoading: Boolean = false,
+    val nothingWeather: NothingWeatherReading? = null,
+    val cardStyles: Map<String, WidgetStyleConfig> = emptyMap(),
 ) {
+    data class FitnessDetails(
+        val available: Boolean = false,
+        val moveKcal: Int = 0,
+        val moveGoalKcal: Int = 0,
+        val exerciseMin: Int = 0,
+        val exerciseGoalMin: Int = 0,
+        val distanceKm: Float = 0f,
+        val waterMl: Int = 0,
+        val waterGoalMl: Int = 0,
+        val caloriesEaten: Int = 0,
+        val caloriesGoal: Int = 0,
+        val proteinG: Int = 0,
+        val carbsG: Int = 0,
+        val fatG: Int = 0,
+        val sleepHours: Float = 0f,
+        val sleepGoalHours: Float = 0f,
+        val weightKg: Float = 0f,
+        val targetWeightKg: Float = 0f,
+        val streakDays: Int = 0,
+        val recoveryScore: Int = 0,
+        val recoveryLabel: String = "",
+        val activeWorkoutTitle: String? = null,
+        val activeWorkoutMinutes: Int = 0,
+        val workoutsLast7d: Int = 0,
+        val activeDaysThisWeek: List<Boolean> = emptyList(),
+        val topPrLabel: String = "",
+        val topPrWeightKg: Float = 0f,
+        val acuteLoadRatio: Float = 0f,
+    )
     fun zoneTimes(): List<Triple<String, String, Boolean>> = worldTimeZones.take(4).map { id ->
         val z = runCatching { ZoneId.of(id) }.getOrElse { ZoneId.systemDefault() }
         val zdt = ZonedDateTime.now(z)
@@ -91,6 +127,12 @@ data class WidgetSnapshot(
                 sunriseEpochMs = baseMidnight + 6 * 3600_000L + 24 * 60_000L,
                 sunsetEpochMs = baseMidnight + 19 * 3600_000L + 42 * 60_000L,
                 fetchedAtWallMs = now,
+                usAqi = 176,
+                pm25 = 104.2,
+                pm10 = 178.0,
+                no2 = 42.0,
+                o3 = 58.0,
+                aqiFetchedAtWallMs = now,
             )
             val events = listOf(
                 CalendarProvider.EventItem(1, "Design Review", now + 25 * 60_000L, now + 85 * 60_000L, false),
@@ -171,9 +213,20 @@ data class WidgetSnapshot(
                     total = 3,
                 ),
                 fitness = FitnessProvider.Snapshot(FitnessProvider.Availability.READY, 6840, 8000, weekSteps),
+                fitnessRich = FitnessDetails(
+                    available = true,
+                    moveKcal = 420, moveGoalKcal = 500, exerciseMin = 26, exerciseGoalMin = 30,
+                    distanceKm = 5.2f, waterMl = 1_750, waterGoalMl = 2_500,
+                    caloriesEaten = 1_640, caloriesGoal = 2_200, proteinG = 98, carbsG = 185, fatG = 52,
+                    sleepHours = 7.4f, sleepGoalHours = 8f, weightKg = 70.4f, targetWeightKg = 68f,
+                    streakDays = 6, recoveryScore = 82, recoveryLabel = "Ready", workoutsLast7d = 4,
+                    activeDaysThisWeek = listOf(true, true, false, true, true, true, false),
+                    topPrLabel = "Bench Press", topPrWeightKg = 82.5f, acuteLoadRatio = 1.15f,
+                ),
                 islandState = IslandUiState(mode = IslandMode.COMPACT, primary = primaryIsland, stack = listOf(primaryIsland)),
                 islandSettings = IslandSettings(waveformStyle = WaveformStyle.BARS),
                 smartConfig = SmartWidgetConfig(),
+                dailyConfig = NothingDailyConfig(),
             )
         }
     }

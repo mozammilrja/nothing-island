@@ -5,9 +5,12 @@ import android.os.SystemClock
 import android.text.format.DateFormat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.island.IslandRuntime
+import dev.island.NothingWeatherService
 import dev.island.data.CountdownDao
 import dev.island.data.TimerState
 import dev.island.data.WidgetRepository
+import dev.island.fitness.data.FitnessRepository
+import dev.island.fitness.island.FitnessIslandProvider
 import dev.island.integrations.BatteryProvider
 import dev.island.integrations.BluetoothProvider
 import dev.island.integrations.CalendarProvider
@@ -43,6 +46,8 @@ class WidgetSnapshotBuilder @Inject constructor(
     private val telemetry: SystemTelemetryProvider,
     private val habits: HabitProvider,
     private val fitness: FitnessProvider,
+    private val fitnessRepo: FitnessRepository,
+    private val fitnessIsland: FitnessIslandProvider,
 ) {
     private data class CachedMusic(val art: WidgetArt.Music, val packageName: String?, val sessionId: String?)
     @Volatile private var lastMusic: CachedMusic? = null
@@ -62,6 +67,8 @@ class WidgetSnapshotBuilder @Inject constructor(
         val swElapsed = if (swRunning) sw!!.accumulatedMs + (nowElapsed - sw.startAtElapsed).coerceAtLeast(0L) else (sw?.accumulatedMs ?: 0L)
         val cdList = resolveCountdowns(nowWall)
         val calEvents = if (calendar.hasPermission()) calendar.upcomingEvents(31) else emptyList()
+        val fitSnap = fitness.sampleAndSnapshot(studio.dailyStepGoal, sampleHardware = sampleFitness)
+        val rich = runCatching { buildFitnessDetails(fitSnap) }.getOrElse { WidgetSnapshot.FitnessDetails() }
 
         return WidgetSnapshot(
             nowWallMs = nowWall,
@@ -69,6 +76,7 @@ class WidgetSnapshotBuilder @Inject constructor(
             is24Hour = DateFormat.is24HourFormat(context),
             worldTimeZones = studio.worldCities,
             weather = weather.currentStatus(refreshIfStale = refreshWeatherIfStale),
+            nothingWeather = NothingWeatherService.reading.value,
             battery = battery.snapshot(),
             bluetooth = bluetooth.currentAudioSnapshot(),
             music = musicPair?.art,
@@ -87,10 +95,12 @@ class WidgetSnapshotBuilder @Inject constructor(
             storage = telemetry.storage(),
             network = telemetry.network(),
             habits = habits.snapshot(35),
-            fitness = fitness.sampleAndSnapshot(studio.dailyStepGoal, sampleHardware = sampleFitness),
+            fitness = fitSnap,
+            fitnessRich = rich,
             islandState = runtime.state.value,
             islandSettings = runtime.settings.value,
             smartConfig = studio.smartConfig,
+            dailyConfig = studio.nothingDaily.normalized(),
         )
     }
 
@@ -173,5 +183,40 @@ class WidgetSnapshotBuilder @Inject constructor(
             }
             WidgetArt.Countdown(next.title, big, unit, fmt.format(Date(next.targetWall)))
         }
+    }
+
+    private suspend fun buildFitnessDetails(fitSnap: FitnessProvider.Snapshot): WidgetSnapshot.FitnessDetails {
+        val summary = fitnessRepo.widgetSummary(fitSnap.todaySteps)
+        val liveIsland = fitnessIsland.live.value
+        val activeTitle = summary.activeWorkoutTitle ?: liveIsland.takeIf { it.workoutActive }?.workoutTitle
+        return WidgetSnapshot.FitnessDetails(
+            available = true,
+            moveKcal = summary.moveKcal,
+            moveGoalKcal = summary.moveGoalKcal,
+            exerciseMin = summary.exerciseMin,
+            exerciseGoalMin = summary.exerciseGoalMin,
+            distanceKm = summary.distanceKm,
+            waterMl = summary.waterMl,
+            waterGoalMl = summary.waterGoalMl,
+            caloriesEaten = summary.caloriesEaten,
+            caloriesGoal = summary.caloriesGoal,
+            proteinG = summary.proteinG,
+            carbsG = summary.carbsG,
+            fatG = summary.fatG,
+            sleepHours = summary.sleepHours,
+            sleepGoalHours = summary.sleepGoalHours,
+            weightKg = summary.weightKg,
+            targetWeightKg = summary.targetWeightKg,
+            streakDays = summary.streakDays,
+            recoveryScore = summary.recoveryScore,
+            recoveryLabel = summary.recoveryLabel,
+            activeWorkoutTitle = activeTitle,
+            activeWorkoutMinutes = summary.activeWorkoutMinutes,
+            workoutsLast7d = summary.workoutsLast7d,
+            activeDaysThisWeek = summary.activeDaysThisWeek.ifEmpty { List(7) { false } },
+            topPrLabel = summary.topPrLabel,
+            topPrWeightKg = summary.topPrWeightKg,
+            acuteLoadRatio = summary.acuteLoadRatio,
+        )
     }
 }

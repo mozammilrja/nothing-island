@@ -49,6 +49,9 @@ private val libraries = listOf(
     Library("Dagger & Hilt", "Google", APACHE),
     Library("Kotlin, Coroutines, Serialization", "JetBrains", APACHE),
     Library("Doto typeface", "Óliver Lalan", OFL),
+    Library("DotGothic16 typeface", "Fontworks Inc.", OFL),
+    Library("Inter typeface", "The Inter Project Authors", OFL),
+    Library("JetBrains Mono typeface", "JetBrains", OFL),
 )
 
 /** One paragraph of a license file: plain text, or a heading (short ALL-CAPS line). */
@@ -93,7 +96,7 @@ fun LicensesScreen(back: () -> Unit) {
         }
         item(key = "ofl") {
             LicenseCard("SIL Open Font License 1.1",
-                "The Doto font can be used, changed and shared freely, as long as it isn't sold on its own.") {
+                "These fonts can be used, changed and shared freely, as long as it isn't sold on its own.") {
                 oflParas.forEach { p ->
                     if (p.heading) Text(p.text.lowercase().replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))

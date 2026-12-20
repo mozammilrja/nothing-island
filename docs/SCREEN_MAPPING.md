@@ -1,0 +1,20 @@
+# Screen & Route Mapping (Stitch + Inferred Screens)
+
+Every screen inside Nothing Island preserves existing ViewModels, Room DAOs, DataStore repositories, and deep links while adopting the Stitch Nothing OS industrial monochrome + `#D71921` design tokens.
+
+| Route | Screen Composable | Source Basis | Redesign Action | Connected State & Logic |
+|---|---|---|---|---|
+| `dashboard` | `DashboardScreen` | Stitch Token Parity (Existing) | Token alignment (`#080808`/`#171717`/`#303030`) | `AppViewModel`, `IslandRuntime`, service status |
+| `activities` | `ActivitiesHubScreen` | Stitch Token Parity (Existing) | Token alignment + Fitness Live States shortcut | `AppViewModel` |
+| `fitness` | `FitnessSummaryScreen` | `fitness_summary_nothing_island` | Full Stitch redesign (36/30/24 dot-rings, weekly 12-dot rings, quick actions sheet, 2-col metrics grid, recent activity, records, categories link) | `FitnessViewModel`, `FitnessTrackerEngine`, Room v3 |
+| `fitness/focus_setup` | `FitnessFocusSelectionScreen` | `fitness_goal_selection_nothing_island` | New Stitch onboarding & goal-focus flow (step 4/7, selectable cards, 3/5/7 days) | `FitnessViewModel` + `FitnessProfileEntity` |
+| `fitness/goal_setup` | `FitnessGoalSetupScreen` | `daily_activity_goal_setup_nothing_island` | New Stitch daily target calibrator (Light/Balanced/Athletic presets, dot-ring preview, ±step steppers) | `FitnessViewModel.updateGoals` |
+| `fitness/categories` | `FitnessCategoriesScreen` | `all_fitness_categories_nothing_island` | Full Stitch redesign (searchable 12-module 2-col grid) | `FitnessRoutes.*` |
+| `fitness/active_workout` | `FitnessActiveWorkoutScreen` | `active_workout_nothing_island` | Full Stitch redesign (`• LIVE` header, dot-matrix `18:42.06` timer, 12-seg bar, 2×2 grid, expandable splits/elevation, Pause/Finish footer) | `WorkoutEngine` + `WorkoutTrackingService` |
+| `fitness/rest_timer` | `FitnessRestTimerSheet` / `FitnessRestTimerScreen` | `strength_rest_timer_nothing_island` | New Stitch 36-dot recovery ring (`-15s`/`+15s`, `SET LOGGED` 3-col, `NEXT UP` replace, `Skip rest` footer) | `WorkoutEngine` rest countdown + `StrengthDao` |
+| `fitness/nutrition` | `FitnessNutritionScreen` | `nutrition_dashboard_nothing_island` | Full Stitch redesign (Dot-matrix intake, 16-seg bar, P/C/F 3-col, Scan Barcode + Add Meal pills, offline Indian & intl catalog, recipes, planner) | `FitnessViewModel` + `NutritionDao` |
+| `fitness/hydration` | `FitnessHydrationScreen` | `hydration_dashboard_nothing_island` | Full Stitch redesign (10×5 50-dot water grid, `+250/+500/+750 ML`, Nothing Island Reminder toggle, Today's log + custom + undo) | `FitnessViewModel` + `HydrationDao` |
+| `fitness/island_states` | `FitnessIslandStatesScreen` | `nothing_island_live_fitness_states` | New interactive Nothing Phone (2a) cutout stage (Compact/Expanded toggle, Active/Paused/Done states, all 12 Fitness Island activities) | `FitnessIslandProvider` + `IslandRuntime` |
+| `fitness/detail/{metric}`, `fitness/calendar`, `fitness/workouts`, `fitness/workout/{id}`, `fitness/exercises`, `fitness/sleep`, `fitness/body`, `fitness/recovery`, `fitness/trends`, `fitness/awards`, `fitness/profile` | Existing Fitness sub-screens | Inferred (Stitch Token Parity) | Replace remaining rainbow/Apple accents with `#080808`/`#171717`/`#303030`/`#F5F5F5`/`#A0A0A0`/`#D71921`, `DotMatrix` numerals, segmented bars & crisp `1.dp` borders | Room DAOs, `FitnessTrackerEngine`, `WorkoutEngine`, `AwardCatalog` |
+| `widgets` + `widget_detail` | `WidgetsScreen` & `WidgetCustomizerScreen` | `nothing_launcher_fitness_widgets` + existing Studio | Extend `WidgetCategory.FITNESS` from 15 → 20 widgets (adding Calendar, PRs, Breathing Timer, Training Load, Fitness Goals) | `WidgetSnapshotBuilder`, `RenderersProdFitIsland` |
+| `settings`, `appearance_hub`, ... | `SettingsHubScreen` & sub-screens | Stitch Token Parity (Existing) | Preserve `Appearance` inside `Settings`; align core theme surface/outline tokens | `AppViewModel`, `SettingsRepository` |

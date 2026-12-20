@@ -7,6 +7,7 @@ import kotlinx.serialization.json.Json
 @Serializable
 enum class WidgetCategory(val label: String) {
     ALL("All"),
+    DAILY("Daily"),
     SMART("Smart"),
     CLOCK("Clock"),
     WEATHER("Weather"),
@@ -17,6 +18,7 @@ enum class WidgetCategory(val label: String) {
     PRODUCTIVITY("Productivity"),
     FITNESS("Fitness"),
     ISLAND("Dynamic Island"),
+    STACK("Stack"),
 }
 
 @Serializable
@@ -41,6 +43,7 @@ enum class WidgetSizePreset(val label: String, val cols: Int, val rows: Int, val
     WIDE_4X1("4x1", 4, 1, 344f, 82f),
     WIDE_4X2("4x2", 4, 2, 344f, 168f),
     LARGE_4X3("4x3", 4, 3, 344f, 256f),
+    EXPANDED_4X4("4x4", 4, 4, 344f, 344f),
 }
 
 @Serializable
@@ -213,18 +216,70 @@ enum class WidgetKind(
         "Daylight progress, active timers, habits, and upcoming agenda",
         listOf("Day Progress Bar", "Tasks & Timers", "Focus Score Ring", "Compact Strip")),
 
-    // Fitness (4)
+    // Fitness (15)
     FITNESS_RINGS("Activity Rings", WidgetCategory.FITNESS, WidgetSizePreset.SQUARE_2X2,
-        "Concentric rings for daily steps, active habits, and goal target",
+        "Concentric rings for Move, Exercise and daily step goals",
         listOf("Dual Goal Rings", "Triple Rings", "Concentric Dots", "Minimal Rings"),
         WidgetCollection.RED_ACCENT),
     FITNESS_STEPS("Step Counter", WidgetCategory.FITNESS, WidgetSizePreset.SQUARE_2X2,
         "Hardware step sensor readout with dot-matrix counter",
         listOf("Dot Step Counter", "Progress Arc", "Distance & Steps", "Compact Step")),
+    FITNESS_DISTANCE("Step & Workout Distance", WidgetCategory.FITNESS, WidgetSizePreset.SQUARE_2X2,
+        "Combined daily walking and GPS workout distance",
+        listOf("Dot Distance", "Split KM")),
+    FITNESS_CALORIES("Active Calories", WidgetCategory.FITNESS, WidgetSizePreset.SQUARE_2X2,
+        "Move ring calories vs daily active burn target",
+        listOf("Move Gauge", "Bar Target")),
+    FITNESS_EXERCISE("Exercise Minutes", WidgetCategory.FITNESS, WidgetSizePreset.SQUARE_2X2,
+        "Active exercise minutes toward daily ring goal",
+        listOf("Exercise Ring", "Minutes Bar")),
     FITNESS_WEEKLY("Weekly Activity", WidgetCategory.FITNESS, WidgetSizePreset.WIDE_4X2,
         "7-day step history bar chart and daily average",
         listOf("7-Day Bar Graph", "Dot Matrix Week", "Streak Sparkline", "Average & Peak"),
         WidgetCollection.DOT_MATRIX),
+    FITNESS_WORKOUT_LAUNCHER("Workout Launcher", WidgetCategory.FITNESS, WidgetSizePreset.WIDE_4X1,
+        "Quick-launch outdoor walk, run or strength session",
+        listOf("Quick Launch", "Compact Launch")),
+    FITNESS_WORKOUT_TIMER("Workout Timer", WidgetCategory.FITNESS, WidgetSizePreset.WIDE_4X2,
+        "Live workout chrono mirror and calorie readout",
+        listOf("Live Chrono", "Minimal Timer")),
+    FITNESS_HYDRATION("Hydration", WidgetCategory.FITNESS, WidgetSizePreset.WIDE_4X2,
+        "Daily water progress with one-tap +250 ml and +500 ml actions",
+        listOf("Quick Add Deck", "Water Gauge"),
+        WidgetCollection.RED_ACCENT),
+    FITNESS_NUTRITION("Nutrition Macros", WidgetCategory.FITNESS, WidgetSizePreset.WIDE_4X2,
+        "Daily calories and Protein/Carbs/Fat macro bars",
+        listOf("Macro Bars", "Calorie Focus")),
+    FITNESS_SLEEP("Sleep Summary", WidgetCategory.FITNESS, WidgetSizePreset.SQUARE_2X2,
+        "Latest sleep duration against your nightly goal",
+        listOf("Sleep Readout", "Sleep Bar")),
+    FITNESS_WEIGHT("Body Weight", WidgetCategory.FITNESS, WidgetSizePreset.SQUARE_2X2,
+        "Current logged body weight and target progress",
+        listOf("Weight & Target", "BMI Card")),
+    FITNESS_STREAK("Fitness Streak", WidgetCategory.FITNESS, WidgetSizePreset.SQUARE_2X2,
+        "Consecutive days hitting your daily ring or step goal",
+        listOf("Streak Counter", "Dot Streak")),
+    FITNESS_RECOVERY("Recovery Readiness", WidgetCategory.FITNESS, WidgetSizePreset.SQUARE_2X2,
+        "Estimated training readiness from sleep, load & check-ins",
+        listOf("Readiness Score", "Load Split")),
+    FITNESS_SUMMARY("Fitness Summary", WidgetCategory.FITNESS, WidgetSizePreset.WIDE_4X2,
+        "Combined rings, steps, calories, water & sleep overview",
+        listOf("Summary Card", "Minimal Summary")),
+    FITNESS_WORKOUT_CALENDAR("Workout Calendar", WidgetCategory.FITNESS, WidgetSizePreset.WIDE_4X2,
+        "7-day active ring and workout completion dot strip",
+        listOf("7-Day Dot Strip", "Compact Strip")),
+    FITNESS_PERSONAL_RECORDS("Personal Records", WidgetCategory.FITNESS, WidgetSizePreset.SQUARE_2X2,
+        "Top estimated 1RM lift milestone from logged strength sets",
+        listOf("Top 1RM Badge", "Compact PR")),
+    FITNESS_BREATHING_TIMER("Breathing Timer", WidgetCategory.FITNESS, WidgetSizePreset.SQUARE_2X2,
+        "Quick-launch 4-4-4-4 box breathing cadence for Island",
+        listOf("Box Cadence", "Minimal Breath")),
+    FITNESS_TRAINING_LOAD("Training Load", WidgetCategory.FITNESS, WidgetSizePreset.SQUARE_2X2,
+        "7-day acute workload ratio and weekly workout density",
+        listOf("Acute Load Gauge", "Minimal Ratio")),
+    FITNESS_GOALS("Fitness Goals", WidgetCategory.FITNESS, WidgetSizePreset.WIDE_4X2,
+        "Daily Move, Exercise and Steps targets progress dashboard",
+        listOf("Triple Goal Bar", "Compact Targets")),
 
     // Dynamic Island (4)
     ISLAND_DASHBOARD("Island Dashboard", WidgetCategory.ISLAND, WidgetSizePreset.WIDE_4X2,
@@ -241,14 +296,55 @@ enum class WidgetKind(
         listOf("Theme Switcher", "Compact/Expanded", "4-Preset Grid", "Minimal Toggle"),
         WidgetCollection.AMOLED_BLACK),
 
+    // Flagship Daily All-in-One
+    NOTHING_DAILY("Nothing Daily", WidgetCategory.DAILY, WidgetSizePreset.LARGE_4X3,
+        "Flagship all-in-one daily telemetry: dot-matrix clock, date, weather, AQI gauge, and daily steps",
+        listOf("Balanced 4-Quad", "Telemetry Line", "Dense Matrix"),
+        WidgetCollection.AMOLED_BLACK),
+
     // Smart Context (1)
     SMART_CONTEXT("Smart Context", WidgetCategory.SMART, WidgetSizePreset.WIDE_4X2,
         "Context-aware widget adapting to music, charging, calendar, weather, timers, Bluetooth, and island state",
         listOf("Adaptive Hero", "Priority Card", "Dual Context", "Compact Glance")),
+    SMART_STACK("Smart Stack", WidgetCategory.STACK, WidgetSizePreset.WIDE_4X2,
+        "Swipe up or down between cards, or let Smart Rotate bring relevant cards to the front.",
+        listOf("Vertical stack")),
     ;
 
     companion object {
         fun byName(name: String?): WidgetKind? = entries.firstOrNull { it.name == name }
+    }
+}
+
+/** Names let a saved stack survive the removal of a widget kind without losing Studio settings. */
+@Serializable
+data class SmartStackConfig(
+    val cards: List<String> = defaultKinds.map { it.name },
+    val smartRotate: Boolean = true,
+) {
+    fun kinds(): List<WidgetKind> {
+        val selected = cards.asSequence()
+            .mapNotNull { WidgetKind.byName(it) }
+            .filterNot { it == WidgetKind.SMART_STACK }
+            .distinct()
+            .take(MAX_CARDS)
+            .toList()
+        return if (selected.size >= MIN_CARDS) selected
+        else (selected + defaultKinds).distinct().take(MIN_CARDS)
+    }
+
+    fun normalized(): SmartStackConfig = copy(cards = kinds().map { it.name })
+
+    companion object {
+        const val MIN_CARDS = 2
+        const val MAX_CARDS = 6
+        private val defaultKinds = listOf(
+            WidgetKind.NOTHING_DAILY,
+            WidgetKind.MUSIC_ARTWORK,
+            WidgetKind.BATTERY_DASHBOARD,
+            WidgetKind.CALENDAR_AGENDA,
+            WidgetKind.PROD_POMODORO,
+        )
     }
 }
 
@@ -261,10 +357,15 @@ data class WidgetStyleConfig(
     val transparency: Float = 0f,
     val border: WidgetBorderStyle = WidgetBorderStyle.HAIRLINE,
     val sizePreset: WidgetSizePreset = WidgetSizePreset.WIDE_4X2,
+    val kindName: String? = null,
+    val stack: SmartStackConfig? = null,
 ) {
+    fun stackConfig(): SmartStackConfig = stack?.normalized() ?: SmartStackConfig()
+
     fun normalized(kind: WidgetKind): WidgetStyleConfig = copy(
         variantIndex = variantIndex.coerceIn(0, (kind.variants.size - 1).coerceAtLeast(0)),
         transparency = transparency.coerceIn(0f, 0.85f),
+        stack = if (kind == WidgetKind.SMART_STACK) stack?.normalized() else null,
     )
 }
 
@@ -280,21 +381,89 @@ data class WidgetStudioState(
     val useDeviceLocation: Boolean = true,
     val worldCities: List<String> = listOf("America/New_York", "Europe/London", "Asia/Tokyo"),
     val dailyStepGoal: Int = 8_000,
+    val nothingDaily: NothingDailyConfig = NothingDailyConfig(),
 ) {
+    fun kindFor(defaultKind: WidgetKind, appWidgetId: Int? = null): WidgetKind {
+        val overrideKind = appWidgetId?.let { instanceOverrides[it.toString()]?.kindName }
+            ?.let { WidgetKind.byName(it) }
+        return overrideKind?.takeIf { it.category == defaultKind.category } ?: defaultKind
+    }
+
     fun configFor(kind: WidgetKind, appWidgetId: Int? = null): WidgetStyleConfig {
-        val base = configs[kind.name] ?: WidgetStyleConfig(
+        val override = appWidgetId?.let { instanceOverrides[it.toString()] }
+        val resolvedKind = override?.kindName?.let { WidgetKind.byName(it) }
+            ?.takeIf { it.category == kind.category } ?: kind
+        val base = configs[resolvedKind.name] ?: WidgetStyleConfig(
+            collection = resolvedKind.defaultCollection,
+            sizePreset = resolvedKind.defaultSize,
+        )
+        val style = when {
+            override == null -> base
+            resolvedKind == WidgetKind.SMART_STACK && override.stack == null -> override.copy(stack = base.stack)
+            else -> override
+        }
+        return style.normalized(resolvedKind)
+    }
+
+    /** A pinned stack inherits the Studio card list and rotation until the user edits them on this instance. */
+    fun withInstanceConfig(
+        kind: WidgetKind,
+        appWidgetId: Int,
+        transform: (WidgetStyleConfig) -> WidgetStyleConfig,
+    ): WidgetStudioState {
+        val key = appWidgetId.toString()
+        val current = configFor(kind, appWidgetId)
+        val updated = transform(current).copy(kindName = kind.name).normalized(kind)
+        val inherit = kind == WidgetKind.SMART_STACK && instanceOverrides[key]?.stack == null &&
+            updated.stackConfig() == current.stackConfig()
+        val stored = if (inherit) updated.copy(stack = null) else updated
+        return copy(instanceOverrides = instanceOverrides + (key to stored))
+    }
+
+    /** Update global styling for [kind] and propagate to pinned Home Screen instances of [kind]. */
+    fun withKindConfig(kind: WidgetKind, transform: (WidgetStyleConfig) -> WidgetStyleConfig): WidgetStudioState {
+        val current = configFor(kind)
+        val updated = transform(current).normalized(kind)
+        val nextOverrides = instanceOverrides.mapValues { (_, ov) ->
+            if (ov.kindName != kind.name) return@mapValues ov
+            // Apply edits against the global card order, preserving each instance's independent choices.
+            transform(ov.copy(stack = current.stack)).copy(kindName = kind.name, stack = ov.stack).normalized(kind)
+        }
+        return copy(
+            configs = configs + (kind.name to updated),
+            instanceOverrides = nextOverrides,
+        )
+    }
+
+    /** Reset [kind] styling and any pinned Home Screen instances of [kind] back to defaults. */
+    fun withoutKindConfig(kind: WidgetKind): WidgetStudioState {
+        val defaultStyle = WidgetStyleConfig(
             collection = kind.defaultCollection,
             sizePreset = kind.defaultSize,
+            kindName = kind.name,
         )
-        val override = appWidgetId?.let { instanceOverrides[it.toString()] }
-        return (override ?: base).normalized(kind)
+        return copy(
+            configs = configs - kind.name,
+            instanceOverrides = instanceOverrides.mapValues { (_, ov) ->
+                if (ov.kindName == kind.name) defaultStyle.copy(stack = ov.stack).normalized(kind) else ov
+            },
+        )
     }
 
     /** Apply a collection to the gallery and pinned widgets, preserving each instance's other choices. */
-    fun withCollection(collection: WidgetCollection): WidgetStudioState = copy(
-        configs = WidgetKind.entries.associate { it.name to configFor(it).copy(collection = collection) },
-        instanceOverrides = instanceOverrides.mapValues { it.value.copy(collection = collection) },
-    )
+    fun withCollection(collection: WidgetCollection): WidgetStudioState {
+        val syncedDailyTheme = when (collection) {
+            WidgetCollection.AMOLED_BLACK -> NothingDailyTheme.AMOLED_BLACK
+            WidgetCollection.TRANSPARENT -> NothingDailyTheme.TRANSPARENT
+            WidgetCollection.INDUSTRIAL -> NothingDailyTheme.DARK_GRAY
+            else -> NothingDailyTheme.SYSTEM_ADAPTIVE
+        }
+        return copy(
+            configs = WidgetKind.entries.associate { it.name to configFor(it).copy(collection = collection) },
+            instanceOverrides = instanceOverrides.mapValues { it.value.copy(collection = collection) },
+            nothingDaily = nothingDaily.copy(theme = syncedDailyTheme),
+        )
+    }
 
     fun isFavorite(kind: WidgetKind): Boolean = kind.name in favorites
 

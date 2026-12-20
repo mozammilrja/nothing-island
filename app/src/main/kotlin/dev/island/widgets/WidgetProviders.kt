@@ -4,116 +4,85 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.os.Bundle
+import dev.island.model.WidgetCategory
 import dev.island.model.WidgetKind
 
-abstract class BaseIslandWidget(val kind: WidgetKind) : AppWidgetProvider() {
+abstract class BaseIslandWidget(
+    val category: WidgetCategory,
+    val defaultKind: WidgetKind,
+) : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
-        WidgetUpdater.update(context, kind)
+        WidgetUpdater.updateIds(context, category, ids)
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) =
-        WidgetUpdater.update(context, kind)
+        WidgetUpdater.updateIds(context, category, intArrayOf(id))
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) =
         WidgetUpdater.onDeleted(context, appWidgetIds)
 }
 
-// Legacy 9 receiver names preserved for seamless upgrades of already-pinned widgets:
-class ClockWidget : BaseIslandWidget(WidgetKind.CLOCK_DOT_MATRIX)
-class DialWidget : BaseIslandWidget(WidgetKind.CLOCK_ANALOG_DIAL)
-class MusicWidget : BaseIslandWidget(WidgetKind.MUSIC_ARTWORK)
-class BatteryWidget : BaseIslandWidget(WidgetKind.BATTERY_RING)
-class TimerWidget : BaseIslandWidget(WidgetKind.PROD_POMODORO)
-class CountdownWidget : BaseIslandWidget(WidgetKind.PROD_COUNTDOWN)
-class CalendarWidget : BaseIslandWidget(WidgetKind.CALENDAR_MONTH)
-class StopwatchWidget : BaseIslandWidget(WidgetKind.PROD_FOCUS)
-class StorageWidget : BaseIslandWidget(WidgetKind.SYSTEM_STORAGE)
-
-// Additional 31 providers completing all 40 distinct widgets:
-class ClockRetroWidget : BaseIslandWidget(WidgetKind.CLOCK_RETRO_DIGITAL)
-class ClockWorldWidget : BaseIslandWidget(WidgetKind.CLOCK_WORLD)
-class ClockOrbitalWidget : BaseIslandWidget(WidgetKind.CLOCK_ORBITAL)
-
-class WeatherIconWidget : BaseIslandWidget(WidgetKind.WEATHER_DOT_ICON)
-class WeatherHourlyWidget : BaseIslandWidget(WidgetKind.WEATHER_HOURLY_GRAPH)
-class WeatherForecastWidget : BaseIslandWidget(WidgetKind.WEATHER_FORECAST)
-class WeatherSunWidget : BaseIslandWidget(WidgetKind.WEATHER_SUN_ARC)
-
-class BatteryLedWidget : BaseIslandWidget(WidgetKind.BATTERY_LED_METER)
-class BatteryDashboardWidget : BaseIslandWidget(WidgetKind.BATTERY_DASHBOARD)
-class BatteryEarbudsWidget : BaseIslandWidget(WidgetKind.BATTERY_EARBUDS)
-
-class MusicVinylWidget : BaseIslandWidget(WidgetKind.MUSIC_VINYL)
-class MusicWaveformWidget : BaseIslandWidget(WidgetKind.MUSIC_WAVEFORM)
-class MusicCompactWidget : BaseIslandWidget(WidgetKind.MUSIC_COMPACT_CONTROLS)
-class MusicTimelineWidget : BaseIslandWidget(WidgetKind.MUSIC_TIMELINE)
-
-class CalendarDotsWidget : BaseIslandWidget(WidgetKind.CALENDAR_DOT_GRID)
-class CalendarDateTypoWidget : BaseIslandWidget(WidgetKind.CALENDAR_DATE_TYPO)
-class CalendarAgendaWidget : BaseIslandWidget(WidgetKind.CALENDAR_AGENDA)
-
-class SystemCpuWidget : BaseIslandWidget(WidgetKind.SYSTEM_CPU)
-class SystemRamWidget : BaseIslandWidget(WidgetKind.SYSTEM_RAM)
-class SystemNetworkWidget : BaseIslandWidget(WidgetKind.SYSTEM_NETWORK)
-class SystemThroughputWidget : BaseIslandWidget(WidgetKind.SYSTEM_THROUGHPUT)
-
-class ProdHabitsWidget : BaseIslandWidget(WidgetKind.PROD_HABITS)
-class ProdTimelineWidget : BaseIslandWidget(WidgetKind.PROD_TIMELINE)
-
-class FitnessRingsWidget : BaseIslandWidget(WidgetKind.FITNESS_RINGS)
-class FitnessStepsWidget : BaseIslandWidget(WidgetKind.FITNESS_STEPS)
-class FitnessWeeklyWidget : BaseIslandWidget(WidgetKind.FITNESS_WEEKLY)
-
-class IslandDashboardWidget : BaseIslandWidget(WidgetKind.ISLAND_DASHBOARD)
-class IslandControlsWidget : BaseIslandWidget(WidgetKind.ISLAND_CONTROLS)
-class IslandLiveWidget : BaseIslandWidget(WidgetKind.ISLAND_LIVE)
-class IslandPresetsWidget : BaseIslandWidget(WidgetKind.ISLAND_PRESETS)
-
-class SmartContextWidget : BaseIslandWidget(WidgetKind.SMART_CONTEXT)
+// One launcher entry per category, including the independently configurable Smart Stack.
+class ClockWidget : BaseIslandWidget(WidgetCategory.CLOCK, WidgetKind.CLOCK_DOT_MATRIX)
+class WeatherIconWidget : BaseIslandWidget(WidgetCategory.WEATHER, WidgetKind.WEATHER_DOT_ICON)
+class BatteryWidget : BaseIslandWidget(WidgetCategory.BATTERY, WidgetKind.BATTERY_RING)
+class MusicWidget : BaseIslandWidget(WidgetCategory.MUSIC, WidgetKind.MUSIC_ARTWORK)
+class CalendarWidget : BaseIslandWidget(WidgetCategory.CALENDAR, WidgetKind.CALENDAR_MONTH)
+class StorageWidget : BaseIslandWidget(WidgetCategory.SYSTEM, WidgetKind.SYSTEM_STORAGE)
+class TimerWidget : BaseIslandWidget(WidgetCategory.PRODUCTIVITY, WidgetKind.PROD_POMODORO)
+class FitnessRingsWidget : BaseIslandWidget(WidgetCategory.FITNESS, WidgetKind.FITNESS_RINGS)
+class IslandDashboardWidget : BaseIslandWidget(WidgetCategory.ISLAND, WidgetKind.ISLAND_DASHBOARD)
+class NothingDailyWidget : BaseIslandWidget(WidgetCategory.DAILY, WidgetKind.NOTHING_DAILY)
+class SmartContextWidget : BaseIslandWidget(WidgetCategory.SMART, WidgetKind.SMART_CONTEXT)
+class SmartStackWidget : BaseIslandWidget(WidgetCategory.STACK, WidgetKind.SMART_STACK)
 
 object WidgetProviderRegistry {
-    fun providerClass(kind: WidgetKind): Class<out AppWidgetProvider> = when (kind) {
-        WidgetKind.CLOCK_DOT_MATRIX -> ClockWidget::class.java
-        WidgetKind.CLOCK_ANALOG_DIAL -> DialWidget::class.java
-        WidgetKind.CLOCK_RETRO_DIGITAL -> ClockRetroWidget::class.java
-        WidgetKind.CLOCK_WORLD -> ClockWorldWidget::class.java
-        WidgetKind.CLOCK_ORBITAL -> ClockOrbitalWidget::class.java
-        WidgetKind.WEATHER_DOT_ICON -> WeatherIconWidget::class.java
-        WidgetKind.WEATHER_HOURLY_GRAPH -> WeatherHourlyWidget::class.java
-        WidgetKind.WEATHER_FORECAST -> WeatherForecastWidget::class.java
-        WidgetKind.WEATHER_SUN_ARC -> WeatherSunWidget::class.java
-        WidgetKind.BATTERY_RING -> BatteryWidget::class.java
-        WidgetKind.BATTERY_LED_METER -> BatteryLedWidget::class.java
-        WidgetKind.BATTERY_DASHBOARD -> BatteryDashboardWidget::class.java
-        WidgetKind.BATTERY_EARBUDS -> BatteryEarbudsWidget::class.java
-        WidgetKind.MUSIC_VINYL -> MusicVinylWidget::class.java
-        WidgetKind.MUSIC_ARTWORK -> MusicWidget::class.java
-        WidgetKind.MUSIC_WAVEFORM -> MusicWaveformWidget::class.java
-        WidgetKind.MUSIC_COMPACT_CONTROLS -> MusicCompactWidget::class.java
-        WidgetKind.MUSIC_TIMELINE -> MusicTimelineWidget::class.java
-        WidgetKind.CALENDAR_MONTH -> CalendarWidget::class.java
-        WidgetKind.CALENDAR_DOT_GRID -> CalendarDotsWidget::class.java
-        WidgetKind.CALENDAR_DATE_TYPO -> CalendarDateTypoWidget::class.java
-        WidgetKind.CALENDAR_AGENDA -> CalendarAgendaWidget::class.java
-        WidgetKind.SYSTEM_CPU -> SystemCpuWidget::class.java
-        WidgetKind.SYSTEM_RAM -> SystemRamWidget::class.java
-        WidgetKind.SYSTEM_STORAGE -> StorageWidget::class.java
-        WidgetKind.SYSTEM_NETWORK -> SystemNetworkWidget::class.java
-        WidgetKind.SYSTEM_THROUGHPUT -> SystemThroughputWidget::class.java
-        WidgetKind.PROD_POMODORO -> TimerWidget::class.java
-        WidgetKind.PROD_COUNTDOWN -> CountdownWidget::class.java
-        WidgetKind.PROD_FOCUS -> StopwatchWidget::class.java
-        WidgetKind.PROD_HABITS -> ProdHabitsWidget::class.java
-        WidgetKind.PROD_TIMELINE -> ProdTimelineWidget::class.java
-        WidgetKind.FITNESS_RINGS -> FitnessRingsWidget::class.java
-        WidgetKind.FITNESS_STEPS -> FitnessStepsWidget::class.java
-        WidgetKind.FITNESS_WEEKLY -> FitnessWeeklyWidget::class.java
-        WidgetKind.ISLAND_DASHBOARD -> IslandDashboardWidget::class.java
-        WidgetKind.ISLAND_CONTROLS -> IslandControlsWidget::class.java
-        WidgetKind.ISLAND_LIVE -> IslandLiveWidget::class.java
-        WidgetKind.ISLAND_PRESETS -> IslandPresetsWidget::class.java
-        WidgetKind.SMART_CONTEXT -> SmartContextWidget::class.java
+    val widgetCategories: List<WidgetCategory> = listOf(
+        WidgetCategory.DAILY,
+        WidgetCategory.STACK,
+        WidgetCategory.CLOCK,
+        WidgetCategory.WEATHER,
+        WidgetCategory.BATTERY,
+        WidgetCategory.MUSIC,
+        WidgetCategory.CALENDAR,
+        WidgetCategory.SYSTEM,
+        WidgetCategory.PRODUCTIVITY,
+        WidgetCategory.FITNESS,
+        WidgetCategory.ISLAND,
+        WidgetCategory.SMART,
+    )
+
+    fun providerClass(category: WidgetCategory): Class<out AppWidgetProvider> = when (category) {
+        WidgetCategory.STACK -> SmartStackWidget::class.java
+        WidgetCategory.CLOCK -> ClockWidget::class.java
+        WidgetCategory.WEATHER -> WeatherIconWidget::class.java
+        WidgetCategory.BATTERY -> BatteryWidget::class.java
+        WidgetCategory.MUSIC -> MusicWidget::class.java
+        WidgetCategory.CALENDAR -> CalendarWidget::class.java
+        WidgetCategory.SYSTEM -> StorageWidget::class.java
+        WidgetCategory.PRODUCTIVITY -> TimerWidget::class.java
+        WidgetCategory.FITNESS -> FitnessRingsWidget::class.java
+        WidgetCategory.ISLAND -> IslandDashboardWidget::class.java
+        WidgetCategory.DAILY -> NothingDailyWidget::class.java
+        WidgetCategory.SMART, WidgetCategory.ALL -> SmartContextWidget::class.java
     }
 
-    fun kindFor(providerClassName: String): WidgetKind? =
-        WidgetKind.entries.firstOrNull { providerClass(it).name == providerClassName }
+    fun providerClass(kind: WidgetKind): Class<out AppWidgetProvider> = providerClass(kind.category)
+
+    fun defaultKind(category: WidgetCategory): WidgetKind = when (category) {
+        WidgetCategory.STACK -> WidgetKind.SMART_STACK
+        WidgetCategory.CLOCK -> WidgetKind.CLOCK_DOT_MATRIX
+        WidgetCategory.WEATHER -> WidgetKind.WEATHER_DOT_ICON
+        WidgetCategory.BATTERY -> WidgetKind.BATTERY_RING
+        WidgetCategory.MUSIC -> WidgetKind.MUSIC_ARTWORK
+        WidgetCategory.CALENDAR -> WidgetKind.CALENDAR_MONTH
+        WidgetCategory.SYSTEM -> WidgetKind.SYSTEM_STORAGE
+        WidgetCategory.PRODUCTIVITY -> WidgetKind.PROD_POMODORO
+        WidgetCategory.FITNESS -> WidgetKind.FITNESS_RINGS
+        WidgetCategory.ISLAND -> WidgetKind.ISLAND_DASHBOARD
+        WidgetCategory.DAILY -> WidgetKind.NOTHING_DAILY
+        WidgetCategory.SMART, WidgetCategory.ALL -> WidgetKind.SMART_CONTEXT
+    }
+
+    fun categoryFor(providerClassName: String?): WidgetCategory? =
+        widgetCategories.firstOrNull { providerClass(it).name == providerClassName }
 }

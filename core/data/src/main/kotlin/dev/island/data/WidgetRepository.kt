@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dev.island.model.SmartWidgetConfig
@@ -42,6 +43,12 @@ data class WeatherSnapshot(
     val sunriseEpochMs: Long = 0L,
     val sunsetEpochMs: Long = 0L,
     val fetchedAtWallMs: Long = 0L,
+    val usAqi: Int? = null,
+    val pm25: Double? = null,
+    val pm10: Double? = null,
+    val no2: Double? = null,
+    val o3: Double? = null,
+    val aqiFetchedAtWallMs: Long = 0L,
 ) {
     companion object {
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -52,39 +59,66 @@ data class WeatherSnapshot(
 }
 
 /** Stores Widget Studio customization, favorites, per-instance overrides, smart config, and cached weather. */
-class WidgetRepository(context: Context) {
-    private val store = context.applicationContext.widgetStore
+class WidgetRepository(private val store: DataStore<Preferences>) {
+    constructor(context: Context) : this(context.applicationContext.widgetStore)
+
     private val studioKey = stringPreferencesKey("studio_json")
     private val weatherKey = stringPreferencesKey("weather_cache_json")
+    private val locationRevisionKey = longPreferencesKey("weather_location_revision")
+
+    /** One consistent read of the selected target and its cached forecast. */
+    data class WeatherState(val studio: WidgetStudioState, val snapshot: WeatherSnapshot?, internal val revision: Long)
 
     val studio: Flow<WidgetStudioState> = store.data
         .map { WidgetStudioState.decode(it[studioKey]) }
         .distinctUntilChanged()
 
-    val weather: Flow<WeatherSnapshot?> = store.data
-        .map { WeatherSnapshot.decode(it[weatherKey]) }
+    private val weatherState = store.data.map { prefs ->
+        val studio = WidgetStudioState.decode(prefs[studioKey])
+        // Older installations may still have a forecast from the previous manual city.
+        val snapshot = WeatherSnapshot.decode(prefs[weatherKey])?.takeIf {
+            when {
+                studio.weatherLat != null && studio.weatherLon != null ->
+                    it.latitude == studio.weatherLat && it.longitude == studio.weatherLon
+                // A legacy switch to GPS could retain the manual city and its coordinates.
+                studio.useDeviceLocation -> prefs[locationRevisionKey] != null ||
+                    studio.weatherCity.isBlank() || it.city != studio.weatherCity
+                else -> false
+            }
+        }
+        WeatherState(studio, snapshot, prefs[locationRevisionKey] ?: 0L)
+    }
+    val weather: Flow<WeatherSnapshot?> = weatherState
+        .map { it.snapshot }
         .distinctUntilChanged()
 
     suspend fun currentStudio(): WidgetStudioState = studio.first()
+    suspend fun currentWeatherState(): WeatherState = weatherState.first()
     suspend fun currentWeather(): WeatherSnapshot? = weather.first()
 
     suspend fun updateStudio(transform: (WidgetStudioState) -> WidgetStudioState) {
         store.edit { prefs ->
-            val next = transform(WidgetStudioState.decode(prefs[studioKey]))
+            val previous = WidgetStudioState.decode(prefs[studioKey])
+            val next = transform(previous)
+            if (previous.useDeviceLocation != next.useDeviceLocation ||
+                previous.weatherLat != next.weatherLat || previous.weatherLon != next.weatherLon ||
+                previous.weatherCity != next.weatherCity
+            ) {
+                prefs.remove(weatherKey)
+                prefs[locationRevisionKey] = (prefs[locationRevisionKey] ?: 0L) + 1
+            }
             prefs[studioKey] = WidgetStudioState.encode(next)
         }
     }
 
     suspend fun updateKindConfig(kind: WidgetKind, transform: (WidgetStyleConfig) -> WidgetStyleConfig) {
-        updateStudio { state ->
-            val cur = state.configFor(kind)
-            state.copy(configs = state.configs + (kind.name to transform(cur).normalized(kind)))
-        }
+        updateStudio { it.withKindConfig(kind, transform) }
     }
 
     suspend fun setInstanceOverride(appWidgetId: Int, kind: WidgetKind, config: WidgetStyleConfig) {
         updateStudio { state ->
-            state.copy(instanceOverrides = state.instanceOverrides + (appWidgetId.toString() to config.normalized(kind)))
+            val tagged = config.copy(kindName = kind.name).normalized(kind)
+            state.copy(instanceOverrides = state.instanceOverrides + (appWidgetId.toString() to tagged))
         }
     }
 
@@ -95,7 +129,7 @@ class WidgetRepository(context: Context) {
     }
 
     suspend fun resetKind(kind: WidgetKind) {
-        updateStudio { it.copy(configs = it.configs - kind.name) }
+        updateStudio { it.withoutKindConfig(kind) }
     }
 
     suspend fun toggleFavorite(kind: WidgetKind) {
@@ -110,16 +144,28 @@ class WidgetRepository(context: Context) {
     }
 
     suspend fun setWeatherLocation(city: String, lat: Double?, lon: Double?, useDeviceLocation: Boolean) {
-        updateStudio { it.copy(weatherCity = city, weatherLat = lat, weatherLon = lon, useDeviceLocation = useDeviceLocation) }
+        updateStudio {
+            if (useDeviceLocation) it.copy(weatherCity = "", weatherLat = null, weatherLon = null, useDeviceLocation = true)
+            else it.copy(weatherCity = city, weatherLat = lat, weatherLon = lon, useDeviceLocation = false)
+        }
     }
 
-    suspend fun saveWeather(snapshot: WeatherSnapshot) {
-        store.edit { prefs -> prefs[weatherKey] = WeatherSnapshot.encode(snapshot) }
+    /** Ignore late network responses, even if the user switched away and back while a request was running. */
+    suspend fun saveWeather(snapshot: WeatherSnapshot, requested: WeatherState): Boolean {
+        val saved = store.edit { prefs ->
+            if ((prefs[locationRevisionKey] ?: 0L) == requested.revision) {
+                prefs[locationRevisionKey] = requested.revision
+                prefs[weatherKey] = WeatherSnapshot.encode(snapshot)
+            }
+        }
+        return (saved[locationRevisionKey] ?: 0L) == requested.revision
     }
 
     suspend fun resetAll() {
         store.edit { prefs ->
             prefs.remove(studioKey)
+            prefs.remove(weatherKey)
+            prefs[locationRevisionKey] = (prefs[locationRevisionKey] ?: 0L) + 1
         }
     }
 }

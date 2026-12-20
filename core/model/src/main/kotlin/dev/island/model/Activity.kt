@@ -12,6 +12,7 @@ enum class ActivityType {
     BLUETOOTH,
     SYSTEM,
     LIVE,
+    WORKOUT,
     AUTH,
     ERROR,
 }
@@ -25,6 +26,7 @@ enum class PriorityClass(val label: String) {
     CRITICAL_ALERT("Critical alerts"),
     ONGOING_CALL("Ongoing calls"),
     NAVIGATION("Navigation"),
+    WORKOUT("Workouts"),
     TIMER_COMPLETION("Timers"),
     RECORDING("Recording"),
     CHARGING("Charging & battery"),
@@ -60,6 +62,7 @@ enum class Glyph {
     BELL, BELL_OFF, VIBRATE, MOON, LOCK, UNLOCK, BOLT, BATTERY, LEAF, THERMOMETER,
     HEADPHONES, BLUETOOTH, SPEAKER, WIFI, WIFI_OFF, FLASHLIGHT, MIC, SCREEN_RECORD,
     NAV_ARROW, CALENDAR, DOWNLOAD, CHECK, ERROR, FINGERPRINT, REPLY, MESSAGE, APP,
+    WALK, RUN, BIKE, DUMBBELL, FLAME, DROP, LOTUS, TROPHY, HEART_PULSE,
 }
 
 enum class ActionStyle { DEFAULT, PRIMARY, ACCEPT, DESTRUCTIVE }

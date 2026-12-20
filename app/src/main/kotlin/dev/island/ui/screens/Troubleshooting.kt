@@ -61,7 +61,15 @@ fun TroubleshootingScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Un
     val st by vm.status.collectAsStateWithLifecycle()
     val state by vm.runtime.state.collectAsStateWithLifecycle()
     PollWhileResumed(1500) { vm.refreshStatus() }
-    val listenerOn = IslandNotificationListener.instance != null
+    val reconnect: () -> Unit = {
+        if (!st.notificationAccess) {
+            go(Routes.NOTIFICATION_ACCESS)
+        } else {
+            runCatching { NotificationListenerService.requestRebind(ComponentName(context, IslandNotificationListener::class.java)) }
+                .onFailure { go(Routes.NOTIFICATION_ACCESS) }
+            vm.refreshStatus()
+        }
+    }
 
     val checks = listOf(
         Check("Accessibility service", st.accessibility, "On", "Off: the island can't be drawn", true) { go(Routes.OVERLAY_SETUP) },
@@ -69,9 +77,7 @@ fun TroubleshootingScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Un
             context.openSettings(SystemStatus.accessibilitySettings())
         },
         Check("Notification access", st.notificationAccess, "Granted", "Off: no music, calls or alerts", true) { go(Routes.NOTIFICATION_ACCESS) },
-        Check("Notification listener", listenerOn, "Connected", "Disconnected", true) {
-            NotificationListenerService.requestRebind(ComponentName(context, IslandNotificationListener::class.java))
-        },
+        Check("Notification listener", st.notificationListenerConnected, "Connected", "Disconnected", true, reconnect),
         Check("Background running", st.batteryUnrestricted, "Unrestricted", "Restricted: Android may stop the island", false) { go(Routes.BATTERY_OPTIMIZATION) },
         Check("Exact alarms", st.exactAlarms, "Allowed", "Timers may ring late", false, null),
         Check("Timer notifications", st.postNotifications, "Allowed", "Timer alarms can't show", false) { go(Routes.PERMISSIONS) },
@@ -95,10 +101,7 @@ fun TroubleshootingScreen(vm: AppViewModel, back: () -> Unit, go: (String) -> Un
         section("Quick actions")
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                ActionTile(Icons.Default.Refresh, "Reconnect", Modifier.weight(1f)) {
-                    NotificationListenerService.requestRebind(ComponentName(context, IslandNotificationListener::class.java))
-                    vm.refreshStatus()
-                }
+                ActionTile(Icons.Default.Refresh, "Reconnect", Modifier.weight(1f), reconnect)
                 ActionTile(Icons.Default.CenterFocusStrong, "Calibrate", Modifier.weight(1f)) { go(Routes.CALIBRATION) }
             }
         }

@@ -1,0 +1,313 @@
+group	name	description	issues
+all_dark	clock_dot_matrix	Dot-Matrix Clock (dark)	
+all_light	clock_dot_matrix	Dot-Matrix Clock (light)	
+all_dark	clock_analog_dial	Minimal Analog (dark)	
+all_light	clock_analog_dial	Minimal Analog (light)	
+all_dark	clock_retro_digital	Retro Digital (dark)	
+all_light	clock_retro_digital	Retro Digital (light)	
+all_dark	clock_world	World Clock (dark)	
+all_light	clock_world	World Clock (light)	
+all_dark	clock_orbital	Orbital Clock (dark)	
+all_light	clock_orbital	Orbital Clock (light)	
+all_dark	weather_dot_icon	Weather Glyph (dark)	
+all_light	weather_dot_icon	Weather Glyph (light)	
+all_dark	weather_hourly_graph	Hourly Graph (dark)	
+all_light	weather_hourly_graph	Hourly Graph (light)	
+all_dark	weather_forecast	Forecast Timeline (dark)	
+all_light	weather_forecast	Forecast Timeline (light)	
+all_dark	weather_sun_arc	Sunrise & Sunset (dark)	
+all_light	weather_sun_arc	Sunrise & Sunset (light)	
+all_dark	battery_ring	Battery Ring (dark)	
+all_light	battery_ring	Battery Ring (light)	
+all_dark	battery_led_meter	LED Battery Meter (dark)	
+all_light	battery_led_meter	LED Battery Meter (light)	
+all_dark	battery_dashboard	Battery Dashboard (dark)	
+all_light	battery_dashboard	Battery Dashboard (light)	
+all_dark	battery_earbuds	Earbuds Battery (dark)	
+all_light	battery_earbuds	Earbuds Battery (light)	
+all_dark	music_vinyl	Vinyl Player (dark)	
+all_light	music_vinyl	Vinyl Player (light)	
+all_dark	music_artwork	Album Artwork (dark)	
+all_light	music_artwork	Album Artwork (light)	
+all_dark	music_waveform	Waveform Player (dark)	
+all_light	music_waveform	Waveform Player (light)	
+all_dark	music_compact_controls	Compact Controls (dark)	
+all_light	music_compact_controls	Compact Controls (light)	
+all_dark	music_timeline	Media Timeline (dark)	
+all_light	music_timeline	Media Timeline (light)	
+all_dark	calendar_month	Monthly Calendar (dark)	
+all_light	calendar_month	Monthly Calendar (light)	
+all_dark	calendar_dot_grid	Dot-Grid Calendar (dark)	
+all_light	calendar_dot_grid	Dot-Grid Calendar (light)	
+all_dark	calendar_date_typo	Date Typography (dark)	
+all_light	calendar_date_typo	Date Typography (light)	
+all_dark	calendar_agenda	Daily Agenda (dark)	
+all_light	calendar_agenda	Daily Agenda (light)	
+all_dark	system_cpu	CPU Instrument (dark)	
+all_light	system_cpu	CPU Instrument (light)	
+all_dark	system_ram	RAM Graph (dark)	
+all_light	system_ram	RAM Graph (light)	
+all_dark	system_storage	Storage Matrix (dark)	
+all_light	system_storage	Storage Matrix (light)	
+all_dark	system_network	Network Status (dark)	
+all_light	system_network	Network Status (light)	
+all_dark	system_throughput	Network Throughput (dark)	
+all_light	system_throughput	Network Throughput (light)	
+all_dark	prod_pomodoro	Pomodoro Timer (dark)	
+all_light	prod_pomodoro	Pomodoro Timer (light)	
+all_dark	prod_countdown	Minimal Countdown (dark)	
+all_light	prod_countdown	Minimal Countdown (light)	
+all_dark	prod_focus	Focus Dashboard (dark)	
+all_light	prod_focus	Focus Dashboard (light)	
+all_dark	prod_habits	Habit Grid (dark)	
+all_light	prod_habits	Habit Grid (light)	
+all_dark	prod_timeline	Productivity Timeline (dark)	
+all_light	prod_timeline	Productivity Timeline (light)	
+all_dark	fitness_rings	Activity Rings (dark)	
+all_light	fitness_rings	Activity Rings (light)	
+all_dark	fitness_steps	Step Counter (dark)	
+all_light	fitness_steps	Step Counter (light)	
+all_dark	fitness_distance	Step & Workout Distance (dark)	
+all_light	fitness_distance	Step & Workout Distance (light)	
+all_dark	fitness_calories	Active Calories (dark)	
+all_light	fitness_calories	Active Calories (light)	
+all_dark	fitness_exercise	Exercise Minutes (dark)	
+all_light	fitness_exercise	Exercise Minutes (light)	
+all_dark	fitness_weekly	Weekly Activity (dark)	
+all_light	fitness_weekly	Weekly Activity (light)	
+all_dark	fitness_workout_launcher	Workout Launcher (dark)	
+all_light	fitness_workout_launcher	Workout Launcher (light)	
+all_dark	fitness_workout_timer	Workout Timer (dark)	
+all_light	fitness_workout_timer	Workout Timer (light)	
+all_dark	fitness_hydration	Hydration (dark)	
+all_light	fitness_hydration	Hydration (light)	
+all_dark	fitness_nutrition	Nutrition Macros (dark)	
+all_light	fitness_nutrition	Nutrition Macros (light)	
+all_dark	fitness_sleep	Sleep Summary (dark)	
+all_light	fitness_sleep	Sleep Summary (light)	
+all_dark	fitness_weight	Body Weight (dark)	
+all_light	fitness_weight	Body Weight (light)	
+all_dark	fitness_streak	Fitness Streak (dark)	
+all_light	fitness_streak	Fitness Streak (light)	
+all_dark	fitness_recovery	Recovery Readiness (dark)	
+all_light	fitness_recovery	Recovery Readiness (light)	
+all_dark	fitness_summary	Fitness Summary (dark)	
+all_light	fitness_summary	Fitness Summary (light)	
+all_dark	island_dashboard	Island Dashboard (dark)	
+all_light	island_dashboard	Island Dashboard (light)	
+all_dark	island_controls	Quick Controls (dark)	
+all_light	island_controls	Quick Controls (light)	
+all_dark	island_live	Live Summary (dark)	
+all_light	island_live	Live Summary (light)	
+all_dark	island_presets	Island Presets (dark)	
+all_light	island_presets	Island Presets (light)	
+all_dark	smart_context	Smart Context (dark)	
+all_light	smart_context	Smart Context (light)	
+variants	clock_dot_matrix_v0	Dot-Matrix Clock: Classic Split	
+variants	clock_dot_matrix_v1	Dot-Matrix Clock: Stacked Hero	
+variants	clock_dot_matrix_v2	Dot-Matrix Clock: Seconds Strip	
+variants	clock_dot_matrix_v3	Dot-Matrix Clock: Date Badge	
+variants	clock_analog_dial_v0	Minimal Analog: 60-Dot Dial	
+variants	clock_analog_dial_v1	Minimal Analog: Crosshair Instrument	
+variants	clock_analog_dial_v2	Minimal Analog: Classic Ticks	
+variants	clock_analog_dial_v3	Minimal Analog: Minimal Hands	
+variants	clock_retro_digital_v0	Retro Digital: 7-Segment LED	
+variants	clock_retro_digital_v1	Retro Digital: Flip-Tile Matrix	
+variants	clock_retro_digital_v2	Retro Digital: LCD Bezel	
+variants	clock_retro_digital_v3	Retro Digital: Telemetry Strip	
+variants	weather_dot_icon_v0	Weather Glyph: Hero Dot Glyph	
+variants	weather_dot_icon_v1	Weather Glyph: Split Temp	
+variants	weather_dot_icon_v2	Weather Glyph: Minimal Badge	
+variants	weather_dot_icon_v3	Weather Glyph: Dot Grid Weather	
+variants	weather_hourly_graph_v0	Hourly Graph: Dot Curve	
+variants	weather_hourly_graph_v1	Hourly Graph: Bar Sparkline	
+variants	weather_hourly_graph_v2	Hourly Graph: Step Telemetry	
+variants	weather_hourly_graph_v3	Hourly Graph: Min/Max Band	
+variants	battery_ring_v0	Battery Ring: Dot Ring	
+variants	battery_ring_v1	Battery Ring: Continuous Arc	
+variants	battery_ring_v2	Battery Ring: Dual Temp Ring	
+variants	battery_ring_v3	Battery Ring: Minimal Gauge	
+variants	battery_led_meter_v0	LED Battery Meter: Horizontal LED	
+variants	battery_led_meter_v1	LED Battery Meter: Vertical Stack	
+variants	battery_led_meter_v2	LED Battery Meter: 10-Segment Block	
+variants	battery_led_meter_v3	LED Battery Meter: Telemetry Strip	
+variants	music_artwork_v0	Album Artwork: Classic Card	
+variants	music_artwork_v1	Album Artwork: Full-Bleed Art	
+variants	music_artwork_v2	Album Artwork: Keycap Controls	
+variants	music_artwork_v3	Album Artwork: Compact Strip	
+variants	calendar_month_v0	Monthly Calendar: Month + Next Event	
+variants	calendar_month_v1	Monthly Calendar: Clean Grid	
+variants	calendar_month_v2	Monthly Calendar: Bold Header	
+variants	calendar_month_v3	Monthly Calendar: Compact Month	
+variants	system_cpu_v0	CPU Instrument: Core Freq Bars	
+variants	system_cpu_v1	CPU Instrument: Radial Gauge	
+variants	system_cpu_v2	CPU Instrument: Thermal & Cores	
+variants	system_cpu_v3	CPU Instrument: Compact Meter	
+variants	system_ram_v0	RAM Graph: Dot Grid Memory	
+variants	system_ram_v1	RAM Graph: Segmented Bar	
+variants	system_ram_v2	RAM Graph: Ring Gauge	
+variants	system_ram_v3	RAM Graph: Memory Breakdown	
+variants	prod_pomodoro_v0	Pomodoro Timer: 25/5 Dot Ring	
+variants	prod_pomodoro_v1	Pomodoro Timer: Session Counter	
+variants	prod_pomodoro_v2	Pomodoro Timer: Focus Dial	
+variants	prod_pomodoro_v3	Pomodoro Timer: Quick-Start Pad	
+variants	fitness_rings_v0	Activity Rings: Dual Goal Rings	
+variants	fitness_rings_v1	Activity Rings: Triple Rings	
+variants	fitness_rings_v2	Activity Rings: Concentric Dots	
+variants	fitness_rings_v3	Activity Rings: Minimal Rings	
+variants	smart_context_v0	Smart Context: Adaptive Hero	
+variants	smart_context_v1	Smart Context: Priority Card	
+variants	smart_context_v2	Smart Context: Dual Context	
+variants	smart_context_v3	Smart Context: Compact Glance	
+collections	nothing_classic	Nothing Classic	
+collections	dot_matrix	Dot Matrix	
+collections	pure_minimal	Pure Minimal	
+collections	industrial	Industrial	
+collections	retro_digital	Retro Digital	
+collections	amoled_black	AMOLED Black	
+collections	monochrome	Monochrome	
+collections	red_accent	Red Accent	
+collections	transparent	Transparent	
+collections	futuristic	Futuristic	
+collections	material_you	Material You	
+sizes	music_compact_2x1	Music 2x1	
+sizes	clock_compact_2x1	Clock 2x1	
+sizes	music_square_2x2	Music 2x2	
+sizes	clock_square_2x2	Clock 2x2	
+sizes	music_wide_4x1	Music 4x1	
+sizes	clock_wide_4x1	Clock 4x1	
+sizes	music_wide_4x2	Music 4x2	
+sizes	clock_wide_4x2	Clock 4x2	
+sizes	music_large_4x3	Music 4x3	
+sizes	clock_large_4x3	Clock 4x3	
+sizes	clock_date_badge_compact_2x1	Clock Date Badge 2x1	
+sizes	music_vinyl_square_2x2	Music Vinyl 2x2	
+sizes	music_timeline_square_2x2	Music Timeline 2x2	
+sizes	prod_focus_square_2x2	Focus 2x2	
+sizes	island_presets_square_2x2	Island Presets 2x2	
+sizes	music_vinyl_wide_4x1	Music Vinyl 4x1	
+sizes	music_timeline_wide_4x1	Music Timeline 4x1	
+sizes	prod_focus_wide_4x1	Focus 4x1	
+sizes	island_presets_wide_4x1	Island Presets 4x1	
+sizes	music_vinyl_wide_4x2	Music Vinyl 4x2	
+sizes	music_timeline_wide_4x2	Music Timeline 4x2	
+sizes	prod_focus_wide_4x2	Focus 4x2	
+sizes	island_presets_wide_4x2	Island Presets 4x2	
+sizes	music_vinyl_large_4x3	Music Vinyl 4x3	
+sizes	music_timeline_large_4x3	Music Timeline 4x3	
+sizes	prod_focus_large_4x3	Focus 4x3	
+sizes	island_presets_large_4x3	Island Presets 4x3	
+audit_2x1	clock_dot_matrix	Dot-Matrix Clock 2x1	
+audit_4x1	clock_dot_matrix	Dot-Matrix Clock 4x1	
+audit_2x1	clock_analog_dial	Minimal Analog 2x1	
+audit_4x1	clock_analog_dial	Minimal Analog 4x1	
+audit_2x1	clock_retro_digital	Retro Digital 2x1	
+audit_4x1	clock_retro_digital	Retro Digital 4x1	
+audit_2x1	clock_world	World Clock 2x1	
+audit_4x1	clock_world	World Clock 4x1	
+audit_2x1	clock_orbital	Orbital Clock 2x1	
+audit_4x1	clock_orbital	Orbital Clock 4x1	
+audit_2x1	weather_dot_icon	Weather Glyph 2x1	
+audit_4x1	weather_dot_icon	Weather Glyph 4x1	
+audit_2x1	weather_hourly_graph	Hourly Graph 2x1	
+audit_4x1	weather_hourly_graph	Hourly Graph 4x1	
+audit_2x1	weather_forecast	Forecast Timeline 2x1	
+audit_4x1	weather_forecast	Forecast Timeline 4x1	
+audit_2x1	weather_sun_arc	Sunrise & Sunset 2x1	
+audit_4x1	weather_sun_arc	Sunrise & Sunset 4x1	
+audit_2x1	battery_ring	Battery Ring 2x1	
+audit_4x1	battery_ring	Battery Ring 4x1	
+audit_2x1	battery_led_meter	LED Battery Meter 2x1	
+audit_4x1	battery_led_meter	LED Battery Meter 4x1	
+audit_2x1	battery_dashboard	Battery Dashboard 2x1	
+audit_4x1	battery_dashboard	Battery Dashboard 4x1	
+audit_2x1	battery_earbuds	Earbuds Battery 2x1	
+audit_4x1	battery_earbuds	Earbuds Battery 4x1	
+audit_2x1	music_vinyl	Vinyl Player 2x1	
+audit_4x1	music_vinyl	Vinyl Player 4x1	
+audit_2x1	music_artwork	Album Artwork 2x1	
+audit_4x1	music_artwork	Album Artwork 4x1	
+audit_2x1	music_waveform	Waveform Player 2x1	
+audit_4x1	music_waveform	Waveform Player 4x1	
+audit_2x1	music_compact_controls	Compact Controls 2x1	
+audit_4x1	music_compact_controls	Compact Controls 4x1	
+audit_2x1	music_timeline	Media Timeline 2x1	
+audit_4x1	music_timeline	Media Timeline 4x1	
+audit_2x1	calendar_month	Monthly Calendar 2x1	
+audit_4x1	calendar_month	Monthly Calendar 4x1	
+audit_2x1	calendar_dot_grid	Dot-Grid Calendar 2x1	
+audit_4x1	calendar_dot_grid	Dot-Grid Calendar 4x1	
+audit_2x1	calendar_date_typo	Date Typography 2x1	
+audit_4x1	calendar_date_typo	Date Typography 4x1	
+audit_2x1	calendar_agenda	Daily Agenda 2x1	
+audit_4x1	calendar_agenda	Daily Agenda 4x1	
+audit_2x1	system_cpu	CPU Instrument 2x1	
+audit_4x1	system_cpu	CPU Instrument 4x1	
+audit_2x1	system_ram	RAM Graph 2x1	
+audit_4x1	system_ram	RAM Graph 4x1	
+audit_2x1	system_storage	Storage Matrix 2x1	
+audit_4x1	system_storage	Storage Matrix 4x1	
+audit_2x1	system_network	Network Status 2x1	
+audit_4x1	system_network	Network Status 4x1	
+audit_2x1	system_throughput	Network Throughput 2x1	
+audit_4x1	system_throughput	Network Throughput 4x1	
+audit_2x1	prod_pomodoro	Pomodoro Timer 2x1	
+audit_4x1	prod_pomodoro	Pomodoro Timer 4x1	
+audit_2x1	prod_countdown	Minimal Countdown 2x1	
+audit_4x1	prod_countdown	Minimal Countdown 4x1	
+audit_2x1	prod_focus	Focus Dashboard 2x1	
+audit_4x1	prod_focus	Focus Dashboard 4x1	
+audit_2x1	prod_habits	Habit Grid 2x1	
+audit_4x1	prod_habits	Habit Grid 4x1	
+audit_2x1	prod_timeline	Productivity Timeline 2x1	
+audit_4x1	prod_timeline	Productivity Timeline 4x1	
+audit_2x1	fitness_rings	Activity Rings 2x1	
+audit_4x1	fitness_rings	Activity Rings 4x1	
+audit_2x1	fitness_steps	Step Counter 2x1	
+audit_4x1	fitness_steps	Step Counter 4x1	
+audit_2x1	fitness_distance	Step & Workout Distance 2x1	
+audit_4x1	fitness_distance	Step & Workout Distance 4x1	
+audit_2x1	fitness_calories	Active Calories 2x1	
+audit_4x1	fitness_calories	Active Calories 4x1	
+audit_2x1	fitness_exercise	Exercise Minutes 2x1	
+audit_4x1	fitness_exercise	Exercise Minutes 4x1	
+audit_2x1	fitness_weekly	Weekly Activity 2x1	
+audit_4x1	fitness_weekly	Weekly Activity 4x1	
+audit_2x1	fitness_workout_launcher	Workout Launcher 2x1	
+audit_4x1	fitness_workout_launcher	Workout Launcher 4x1	
+audit_2x1	fitness_workout_timer	Workout Timer 2x1	
+audit_4x1	fitness_workout_timer	Workout Timer 4x1	
+audit_2x1	fitness_hydration	Hydration 2x1	
+audit_4x1	fitness_hydration	Hydration 4x1	
+audit_2x1	fitness_nutrition	Nutrition Macros 2x1	
+audit_4x1	fitness_nutrition	Nutrition Macros 4x1	
+audit_2x1	fitness_sleep	Sleep Summary 2x1	
+audit_4x1	fitness_sleep	Sleep Summary 4x1	
+audit_2x1	fitness_weight	Body Weight 2x1	
+audit_4x1	fitness_weight	Body Weight 4x1	
+audit_2x1	fitness_streak	Fitness Streak 2x1	
+audit_4x1	fitness_streak	Fitness Streak 4x1	
+audit_2x1	fitness_recovery	Recovery Readiness 2x1	
+audit_4x1	fitness_recovery	Recovery Readiness 4x1	
+audit_2x1	fitness_summary	Fitness Summary 2x1	
+audit_4x1	fitness_summary	Fitness Summary 4x1	
+audit_2x1	island_dashboard	Island Dashboard 2x1	
+audit_4x1	island_dashboard	Island Dashboard 4x1	
+audit_2x1	island_controls	Quick Controls 2x1	
+audit_4x1	island_controls	Quick Controls 4x1	
+audit_2x1	island_live	Live Summary 2x1	
+audit_4x1	island_live	Live Summary 4x1	
+audit_2x1	island_presets	Island Presets 2x1	
+audit_4x1	island_presets	Island Presets 4x1	
+audit_2x1	smart_context	Smart Context 2x1	
+audit_4x1	smart_context	Smart Context 4x1	
+density	battery_320dpi	Battery 320 dpi	
+density	battery_420dpi	Battery 420 dpi	
+density	battery_560dpi	Battery 560 dpi	
+font_scale	calendar_1_3x	Calendar 1.3x font	
+font_scale	music_1_3x	Music 1.3x font	
+states	weather_needs_location	Weather unconfigured	
+states	music_empty	Nothing playing	
+states	calendar_denied	Calendar permission denied	
+states	fitness_denied	Fitness permission denied	
+states	habits_empty	No habits yet	

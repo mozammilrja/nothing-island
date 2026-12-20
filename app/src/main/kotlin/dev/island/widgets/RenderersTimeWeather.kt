@@ -11,7 +11,6 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 internal object RenderersTimeWeather {
@@ -324,14 +323,16 @@ internal object RenderersTimeWeather {
         val status = snap.weather
         if (weatherEmpty(s, "Weather", status)) return
         val wth = (status as WeatherProvider.Status.Ready).snapshot
+        val now = status.current(snap.nothingWeather, snap.nowElapsedMs)
+        val unit = snap.dailyConfig.tempUnit
         val pad = 16f
         val v = style.variantIndex
-        val tempStr = "${wth.tempC.roundToInt()}°"
-        val cond = WeatherProvider.conditionLabel(wth.weatherCode)
+        val tempStr = "${unit.degrees(now.tempC)}°"
+        val cond = now.condition
         if (h < 115f) {
             val iconS = min(if (w >= 240f) 54f else 44f, h - 18f)
             val iconCx = pad + iconS / 2f
-            weatherIllustration(wth.weatherCode, wth.isDay, iconCx, h / 2f, iconS)
+            weatherIllustration(now.iconCode, now.isDay, iconCx, h / 2f, iconS)
             if (w >= 240f) {
                 val tx = pad + iconS + 8f
                 val tempWidth = (w * 0.22f).coerceIn(58f, 84f)
@@ -343,8 +344,9 @@ internal object RenderersTimeWeather {
                 val size = min(h * 0.50f, tempWidth / 1.85f)
                 dots(tempStr, tempEnd - tempWidth / 2f, h / 2f + size * 0.34f, size, p.fg, tempWidth)
                 if (detailsWidth > 0f) {
-                    label("FEELS ${wth.feelsLikeC.roundToInt()}°", w - pad, h / 2f - 8f, 10f, p.accent, medium, maxW = detailsWidth - 6f, align = Paint.Align.RIGHT)
-                    label("H ${wth.highC.roundToInt()}°  L ${wth.lowC.roundToInt()}°", w - pad, h / 2f + 13f, 11f, p.dim, medium, maxW = detailsWidth - 6f, align = Paint.Align.RIGHT)
+                    val hint = now.feelsLikeC?.let { "FEELS ${unit.degrees(it)}°" } ?: "NOTHING"
+                    label(hint, w - pad, h / 2f - 8f, 10f, p.accent, medium, maxW = detailsWidth - 6f, align = Paint.Align.RIGHT)
+                    label("H ${unit.degrees(now.highC)}°  L ${unit.degrees(now.lowC)}°", w - pad, h / 2f + 13f, 11f, p.dim, medium, maxW = detailsWidth - 6f, align = Paint.Align.RIGHT)
                 }
             } else {
                 val tx = pad + iconS + 10f
@@ -356,16 +358,16 @@ internal object RenderersTimeWeather {
             tag(wth.city, pad, pad + 9f)
             when (v) {
                 1 -> {
-                    weatherIllustration(wth.weatherCode, wth.isDay, w * 0.34f, h * 0.56f, min(w, h) * 0.38f)
+                    weatherIllustration(now.iconCode, now.isDay, w * 0.34f, h * 0.56f, min(w, h) * 0.38f)
                     dots(tempStr, w - pad, h * 0.62f, min(h * 0.30f, 44f), p.fg, w * 0.45f, align = Paint.Align.RIGHT)
                     label(cond, w - pad, h - pad, 11.5f, p.dim, maxW = w * 0.5f, align = Paint.Align.RIGHT)
                 }
                 2 -> {
-                    weatherIllustration(wth.weatherCode, wth.isDay, w / 2f, h * 0.48f, min(w, h) * 0.42f)
+                    weatherIllustration(now.iconCode, now.isDay, w / 2f, h * 0.48f, min(w, h) * 0.42f)
                     statusBadge("$tempStr · $cond", pad, h - pad - 18f)
                 }
                 else -> {
-                    weatherIllustration(wth.weatherCode, wth.isDay, w / 2f, h * 0.45f, min(w, h) * 0.42f)
+                    weatherIllustration(now.iconCode, now.isDay, w / 2f, h * 0.45f, min(w, h) * 0.42f)
                     dots(tempStr, pad, h - pad, 24f, p.fg, w * 0.42f, align = Paint.Align.LEFT)
                     label(cond, w - pad, h - pad, 12f, p.dim, maxW = w * 0.5f, align = Paint.Align.RIGHT)
                 }
@@ -378,10 +380,12 @@ internal object RenderersTimeWeather {
         val status = snap.weather
         if (weatherEmpty(s, "Hourly Temp", status)) return
         val wth = (status as WeatherProvider.Status.Ready).snapshot
+        val now = status.current(snap.nothingWeather, snap.nowElapsedMs)
+        val unit = snap.dailyConfig.tempUnit
         val pad = 16f
         val temps = wth.hourlyTempsC.take(12).map { it.toFloat() }
         val short = h < 115f
-        tag("${wth.city} · ${wth.tempC.roundToInt()}°", pad, if (short) 17f else pad + 9f)
+        tag("${wth.city} · ${unit.degrees(now.tempC)}°", pad, if (short) 17f else pad + 9f)
         if (temps.isEmpty()) {
             label("No hourly data", w / 2f, h / 2f + 6f, 12f, p.dim, align = Paint.Align.CENTER)
             hit("action:refresh_weather", 0f, 0f, w, h)
@@ -391,8 +395,8 @@ internal object RenderersTimeWeather {
         val gt = if (short) 23f else pad + 26f
         val gb = if (short) h - 20f else h - pad - 18f
         if (gb > gt + 4f) sparkline(pad, gt, w - pad, gb, temps, p.fg, barMode = barMode)
-        val minT = temps.minOrNull()?.roundToInt() ?: 0
-        val maxT = temps.maxOrNull()?.roundToInt() ?: 0
+        val minT = unit.degrees(temps.min().toDouble())
+        val maxT = unit.degrees(temps.max().toDouble())
         val ly = if (short) h - 7f else h - pad + 2f
         label("MIN $minT°", pad, ly, if (short) 9.5f else 10.5f, p.dim, medium, maxW = 90f)
         label("MAX $maxT°", w - pad, ly, if (short) 9.5f else 10.5f, p.accent, medium, maxW = 90f, align = Paint.Align.RIGHT)
@@ -403,10 +407,12 @@ internal object RenderersTimeWeather {
         val status = snap.weather
         if (weatherEmpty(s, "Forecast", status)) return
         val wth = (status as WeatherProvider.Status.Ready).snapshot
+        val now = status.current(snap.nothingWeather, snap.nowElapsedMs)
+        val unit = snap.dailyConfig.tempUnit
         val pad = 16f
         val short = h < 115f
         val showCity = h >= 72f
-        if (showCity) tag("${wth.city} · ${wth.tempC.roundToInt()}°", pad, if (short) 17f else pad + 9f)
+        if (showCity) tag("${wth.city} · ${unit.degrees(now.tempC)}°", pad, if (short) 17f else pad + 9f)
         val count = if (w < 230f) 3 else 5
         val days = wth.dailyDaysIso.take(count)
         if (days.isEmpty()) {
@@ -414,6 +420,8 @@ internal object RenderersTimeWeather {
             hit("action:refresh_weather", 0f, 0f, w, h)
             return
         }
+        fun high(i: Int) = (if (i == 0) now.highC else wth.dailyHighsC.getOrNull(i))?.let { "${unit.degrees(it)}°" } ?: "–"
+        fun low(i: Int) = (if (i == 0) now.lowC else wth.dailyLowsC.getOrNull(i))?.let { "${unit.degrees(it)}°" } ?: "–"
         val colW = (w - 2 * pad) / days.size
         val v = style.variantIndex
         if (v == 2 && h >= 130f) { // Vertical Agenda
@@ -426,7 +434,7 @@ internal object RenderersTimeWeather {
                 val code = wth.dailyCodes.getOrElse(i) { 3 }
                 label(dayLabel, pad, y, 12f, p.dim, medium, maxW = 60f)
                 weatherIllustration(code, true, pad + 82f, y - 4f, 18f)
-                label("${wth.dailyLowsC.getOrElse(i) { 0.0 }.roundToInt()}° / ${wth.dailyHighsC.getOrElse(i) { 0.0 }.roundToInt()}°", w - pad, y, 13f, p.fg, medium, maxW = 90f, align = Paint.Align.RIGHT)
+                label("${low(i)} / ${high(i)}", w - pad, y, 13f, p.fg, medium, maxW = 90f, align = Paint.Align.RIGHT)
             }
         } else {
             val dayY = when {
@@ -440,11 +448,9 @@ internal object RenderersTimeWeather {
             days.forEachIndexed { i, dayIso ->
                 val cx = pad + colW * (i + 0.5f)
                 val code = wth.dailyCodes.getOrElse(i) { 3 }
-                val hi = wth.dailyHighsC.getOrElse(i) { 0.0 }.roundToInt()
-                val lo = wth.dailyLowsC.getOrElse(i) { 0.0 }.roundToInt()
                 label(if (i == 0) "TOD" else dayIso.takeLast(2), cx, dayY, if (short) 9f else 10f, if (i == 0) p.accent else p.dim, medium, maxW = colW - 4f, align = Paint.Align.CENTER)
                 weatherIllustration(code, true, cx, iconY, iconSize)
-                label("$hi°/$lo°", cx, tempY, if (short) 9.5f else 11f, p.fg, medium, maxW = colW - 4f, align = Paint.Align.CENTER)
+                label("${high(i)}/${low(i)}", cx, tempY, if (short) 9.5f else 11f, p.fg, medium, maxW = colW - 4f, align = Paint.Align.CENTER)
             }
         }
         hit("action:refresh_weather", 0f, 0f, w, h)

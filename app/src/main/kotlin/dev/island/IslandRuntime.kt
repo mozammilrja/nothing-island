@@ -42,6 +42,8 @@ import dev.island.model.IslandUiState
 import dev.island.model.PriorityClass
 import dev.island.model.PriorityOrder
 import dev.island.overlay.RenderConfig
+import dev.island.fitness.island.FitnessIslandProvider
+import dev.island.fitness.ui.FitnessRoutes
 import dev.island.timer.TimerProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +72,15 @@ internal fun openPlayer(packageName: String, intent: PendingIntent?): HostEffect
     return HostEffect.Launch(intent, fallbackPackage = packageName)
 }
 
+/** Live activities open the controls for the tapped session. Other alerts use their provider's intent. */
+internal fun fitnessControlRoute(activityId: String): String? = when (activityId) {
+    "fitness:workout" -> FitnessRoutes.ACTIVE_WORKOUT
+    "fitness:rest" -> FitnessRoutes.REST_TIMER
+    "fitness:mindful" -> FitnessRoutes.RECOVERY
+    "fitness:hydration_reminder" -> FitnessRoutes.HYDRATION
+    else -> null
+}
+
 /**
  * Owns the orchestrator and every provider while the island is running. All calls happen on the main thread;
  * provider callbacks from other threads are posted to it.
@@ -87,13 +98,14 @@ class IslandRuntime @Inject constructor(
     val telecom: TelecomProvider,
     val calendar: CalendarProvider,
     val timers: TimerProvider,
+    val fitness: FitnessIslandProvider,
     private val rulesDao: dev.island.data.AppRuleDao,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var scope: CoroutineScope? = null
     private var orchestrator: Orchestrator? = null
 
-    private val providers: List<ActivityProvider> = listOf(notifications, media, telecom, battery, bluetooth, system, calendar, timers)
+    private val providers: List<ActivityProvider> = listOf(notifications, media, telecom, battery, bluetooth, system, calendar, timers, fitness)
 
     private val _state = MutableStateFlow(IslandUiState())
     /** The island state, also available to the app UI (live preview, diagnostics). */
@@ -167,6 +179,7 @@ class IslandRuntime @Inject constructor(
         media.notificationIntent = { pkg, token -> IslandNotificationListener.instance?.mediaIntent(pkg, token) }
         system.onInterruptionFilter = { notifications.interruptionFilter = it }
         timers.openTimers = MainActivity.pendingIntent(context, MainActivity.ROUTE_TIMER)
+        fitness.openFitnessIntent = MainActivity.pendingIntent(context, MainActivity.ROUTE_FITNESS)
         listenerComponent = ComponentName(context, IslandNotificationListener::class.java)
         providers.forEach { p -> runCatching { p.start(sink) }.onFailure { diagnostics.log(s, "provider_error", "${p.id}: ${it.javaClass.simpleName}") } }
         IslandNotificationListener.instance?.snapshot()
@@ -302,7 +315,8 @@ class IslandRuntime @Inject constructor(
             providerFor(target)?.openIntent(target.id)?.let { return HostEffect.Launch(it) }
             return HostEffect.InCallScreen
         }
-        val pi = providerFor(target)?.openIntent(target.id)
+        val pi = fitnessControlRoute(target.id)?.let { MainActivity.pendingIntent(context, it) }
+            ?: providerFor(target)?.openIntent(target.id)
         if (target.type == ActivityType.BLUETOOTH) bluetooth.dismissPopup()
         if (!target.persistent) o.intent(UserIntent.DismissTransient) else if (_state.value.expanded) o.intent(UserIntent.Collapse)
         val pkg = target.packageName

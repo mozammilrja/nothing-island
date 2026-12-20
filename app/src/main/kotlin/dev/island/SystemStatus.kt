@@ -1,7 +1,7 @@
 package dev.island
 
-import android.Manifest
 import android.app.AlarmManager
+import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -29,12 +29,15 @@ object SystemStatus {
 
     fun granted(c: Context, p: String) = c.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
-    fun postNotifications(c: Context) = granted(c, Manifest.permission.POST_NOTIFICATIONS)
+    fun postNotifications(c: Context) = NotificationManagerCompat.from(c).areNotificationsEnabled()
     fun exactAlarms(c: Context) = c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+    fun hasDeviceLock(c: Context) = c.getSystemService(KeyguardManager::class.java).isDeviceSecure
+    fun securitySettings() = Intent(Settings.ACTION_SECURITY_SETTINGS)
 
     fun accessibilitySettings() = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-    fun accessibilityDetails(c: Context) = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
-        .putExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName(c, IslandAccessibilityService::class.java).flattenToString())
+    fun accessibilityDetails(c: Context, service: Class<out android.accessibilityservice.AccessibilityService> = IslandAccessibilityService::class.java) =
+        Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+            .putExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName(c, service).flattenToString())
     fun notificationAccessSettings(c: Context) = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
         .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, ComponentName(c, IslandNotificationListener::class.java).flattenToString())
     fun batteryOptimizationRequest(c: Context) = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${c.packageName}"))

@@ -2,7 +2,6 @@ package dev.island.ui.screens
 
 import android.Manifest
 import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -74,6 +73,13 @@ import dev.island.AppViewModel
 import dev.island.designsystem.IslandScreen
 import dev.island.designsystem.RowCard
 import dev.island.designsystem.section
+import dev.island.model.AirQualityStandard
+import dev.island.model.DailyClockFormat
+import dev.island.model.DailyDateFormat
+import dev.island.model.DailyDotDensity
+import dev.island.model.DailyTempUnit
+import dev.island.model.NothingDailyConfig
+import dev.island.model.NothingDailyTheme
 import dev.island.model.WidgetBorderStyle
 import dev.island.model.WidgetCategory
 import dev.island.model.WidgetCollection
@@ -83,7 +89,7 @@ import dev.island.model.WidgetKind
 import dev.island.model.WidgetSizePreset
 import dev.island.model.WidgetTypographyStyle
 import dev.island.widgets.WidgetPalette
-import dev.island.widgets.WidgetProviderRegistry
+import dev.island.widgets.WidgetPinHelper
 import dev.island.widgets.WidgetRendererHub
 import dev.island.widgets.WidgetSnapshot
 import kotlin.math.roundToInt
@@ -106,8 +112,12 @@ fun WidgetCustomizerScreen(
     onBack: () -> Unit,
     studioVm: WidgetStudioViewModel = hiltViewModel(),
 ) {
-    val kind = WidgetKind.byName(kindName) ?: WidgetKind.CLOCK_DOT_MATRIX
+    val baseKind = WidgetKind.byName(kindName) ?: WidgetKind.CLOCK_DOT_MATRIX
     val studio by studioVm.studio.collectAsStateWithLifecycle()
+    val kind = remember(baseKind, studio, appWidgetId) {
+        if (appWidgetId != null) studio.kindFor(baseKind, appWidgetId) else baseKind
+    }
+    val categoryKinds = remember(kind.category) { WidgetKind.entries.filter { it.category == kind.category } }
     val liveSnap by studioVm.liveSnapshot.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val reducedMotion = settings?.reducedMotion == true
@@ -120,10 +130,35 @@ fun WidgetCustomizerScreen(
     val canPin = remember { manager.isRequestPinAppWidgetSupported }
     val style = studio.configFor(kind, appWidgetId)
     val isFav = studio.isFavorite(kind)
-    var useLive by remember { mutableStateOf(false) }
+    var useLive by remember(kind) {
+        mutableStateOf(kind == WidgetKind.NOTHING_DAILY || kind.category == WidgetCategory.WEATHER)
+    }
 
     val sampleSnap = remember { WidgetSnapshot.studioPreview() }
-    val snapshot = if (useLive && liveSnap != null) liveSnap!! else sampleSnap
+    if (kind == WidgetKind.SMART_STACK) {
+        val pin = canPin && appWidgetId == null
+        SmartStackScreen(
+            style, studio, liveSnap ?: sampleSnap, dark,
+            onEdit = { next -> studioVm.updateStyle(kind, appWidgetId) { next } },
+            onBack = onBack,
+            action = if (pin) "Add to home" else "Done",
+            onConfirm = { if (pin) WidgetPinHelper.requestPin(context, kind) else onBack() },
+            onReset = { studioVm.resetStyle(kind, appWidgetId) },
+        )
+        return
+    }
+    val rawSnapshot = if (useLive && liveSnap != null) liveSnap!! else sampleSnap
+    val dailyCfg = studio.nothingDaily.normalized()
+    val snapshot = remember(rawSnapshot, dailyCfg, studio.dailyStepGoal, useLive) {
+        if (useLive) {
+            rawSnapshot.copy(dailyConfig = dailyCfg)
+        } else {
+            rawSnapshot.copy(
+                dailyConfig = dailyCfg,
+                fitness = rawSnapshot.fitness.copy(goal = studio.dailyStepGoal),
+            )
+        }
+    }
     val hub = remember(context) { WidgetRendererHub(context) }
     val rendered = remember(kind, style, snapshot, dark) {
         hub.draw(kind, style.sizePreset.widthDp, style.sizePreset.heightDp, style, snapshot, drawChronoTime = true, forceDark = dark)
@@ -215,7 +250,10 @@ fun WidgetCustomizerScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .background(
-                            if (style.collection == WidgetCollection.TRANSPARENT || style.transparency > 0.05f) Color(0xFF28362E)
+                            if (style.collection == WidgetCollection.TRANSPARENT ||
+                                style.transparency > 0.05f ||
+                                (kind == WidgetKind.NOTHING_DAILY && (dailyCfg.theme == NothingDailyTheme.TRANSPARENT || dailyCfg.backgroundOpacity < 0.99f))
+                            ) Color(0xFF28362E)
                             else MaterialTheme.colorScheme.background,
                         )
                         .padding(vertical = 20.dp, horizontal = 10.dp),
@@ -247,7 +285,11 @@ fun WidgetCustomizerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "${style.collection.label} · ${kind.variants[style.variantIndex]}",
+                        if (kind == WidgetKind.NOTHING_DAILY) {
+                            "${dailyCfg.theme.label} · ${dailyCfg.aqiStandard.label} · ${dailyCfg.tempUnit.symbol}"
+                        } else {
+                            "${style.collection.label} · ${kind.variants[style.variantIndex]}"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -274,24 +316,219 @@ fun WidgetCustomizerScreen(
                 if (canPin && appWidgetId == null) {
                     StudioActionButton(
                         text = "Add to home",
-                        onClick = {
-                            manager.requestPinAppWidget(ComponentName(context, WidgetProviderRegistry.providerClass(kind)), null, null)
-                        },
-                        modifier = Modifier.weight(1.4f),
+                        onClick = { WidgetPinHelper.requestPin(context, kind) },
+                        modifier = Modifier.weight(1.1f),
                         primary = true,
                         height = 42.dp,
                     )
                 }
                 StudioActionButton(
-                    text = "Reset",
-                    onClick = { studioVm.resetStyle(kind, appWidgetId) },
-                    modifier = if (canPin && appWidgetId == null) Modifier.weight(0.7f) else Modifier.fillMaxWidth(),
+                    text = if (kind == WidgetKind.NOTHING_DAILY) "Restore default" else "Reset",
+                    onClick = {
+                        if (kind == WidgetKind.NOTHING_DAILY) studioVm.restoreNothingDailyDefaults(appWidgetId)
+                        else studioVm.resetStyle(kind, appWidgetId)
+                    },
+                    modifier = if (canPin && appWidgetId == null) Modifier.weight(1f) else Modifier.fillMaxWidth(),
                     primary = false,
                     height = 42.dp,
                 )
             }
         }
 
+        item { AddToStackButton(kind, studio, studioVm) }
+
+        if (appWidgetId != null && categoryKinds.size > 1) {
+            section("${kind.category.label} style")
+            item {
+                ChipRow(
+                    items = categoryKinds.map { it to it.title },
+                    selected = kind,
+                    onSelect = { nextKind -> studioVm.switchInstanceKind(appWidgetId, nextKind) },
+                )
+            }
+        }
+
+        if (kind == WidgetKind.NOTHING_DAILY) {
+            section("Size & theme")
+            item {
+                RowCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        CustomizerGroupLabel("WIDGET SIZE PREVIEW")
+                        SegmentedRow(
+                            items = WidgetSizePreset.entries.map { it to it.label.uppercase() },
+                            selected = style.sizePreset,
+                            onSelect = { sz -> studioVm.updateStyle(kind, appWidgetId) { it.copy(sizePreset = sz) } },
+                        )
+                        CustomizerGroupLabel("THEME")
+                        ChipRow(
+                            items = NothingDailyTheme.entries.map { it to it.label },
+                            selected = dailyCfg.theme,
+                            onSelect = { th -> studioVm.updateNothingDaily { it.copy(theme = th) } },
+                        )
+                        Text(
+                            dailyCfg.theme.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            section("Clock, date & dot matrix")
+            item {
+                RowCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        CustomizerGroupLabel("CLOCK FORMAT")
+                        SegmentedRow(
+                            items = DailyClockFormat.entries.map { it to it.label },
+                            selected = dailyCfg.clockFormat,
+                            onSelect = { fmt -> studioVm.updateNothingDaily { it.copy(clockFormat = fmt) } },
+                        )
+                        CustomizerGroupLabel("DATE FORMAT")
+                        ChipRow(
+                            items = DailyDateFormat.entries.map { it to it.label },
+                            selected = dailyCfg.dateFormat,
+                            onSelect = { df -> studioVm.updateNothingDaily { it.copy(dateFormat = df) } },
+                        )
+                        CustomizerGroupLabel("CLOCK TYPOGRAPHY")
+                        SegmentedRow(
+                            items = listOf(
+                                WidgetTypographyStyle.DOT_MATRIX to "Dot",
+                                WidgetTypographyStyle.SANS_CLEAN to "Sans",
+                                WidgetTypographyStyle.MONO_TECH to "Mono",
+                            ),
+                            selected = style.typography,
+                            onSelect = { tp -> studioVm.updateStyle(kind, appWidgetId) { it.copy(typography = tp) } },
+                        )
+                        CustomizerGroupLabel("DOT-MATRIX DENSITY")
+                        SegmentedRow(
+                            items = DailyDotDensity.entries.map { it to it.label },
+                            selected = dailyCfg.dotDensity,
+                            onSelect = { dd -> studioVm.updateNothingDaily { it.copy(dotDensity = dd) } },
+                        )
+                    }
+                }
+            }
+
+            section("Weather & air quality")
+            item {
+                RowCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        CustomizerGroupLabel("TEMPERATURE UNIT")
+                        SegmentedRow(
+                            items = DailyTempUnit.entries.map { it to "${it.label} (${it.symbol})" },
+                            selected = dailyCfg.tempUnit,
+                            onSelect = { unit -> studioVm.updateNothingDaily { it.copy(tempUnit = unit) } },
+                        )
+                        CustomizerGroupLabel("AQI STANDARD")
+                        SegmentedRow(
+                            items = AirQualityStandard.entries.map { it to it.label },
+                            selected = dailyCfg.aqiStandard,
+                            onSelect = { std -> studioVm.updateNothingDaily { it.copy(aqiStandard = std) } },
+                        )
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Show city name", style = MaterialTheme.typography.titleSmall)
+                                Text("Displayed only inside Weather section", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(
+                                checked = dailyCfg.showCityName,
+                                onCheckedChange = { show -> studioVm.updateNothingDaily { it.copy(showCityName = show) } },
+                            )
+                        }
+                    }
+                }
+            }
+
+            section("Location")
+            item {
+                WeatherConfigCard(
+                    studioVm = studioVm,
+                    currentCity = studio.weatherCity,
+                    useDevice = studio.useDeviceLocation,
+                    onRequestLocation = { locLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
+                )
+            }
+
+            item { WeatherSyncCard() }
+
+            section("Daily steps & surface")
+            item {
+                RowCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Daily step goal", style = MaterialTheme.typography.titleSmall)
+                            Text("${studio.dailyStepGoal} steps", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(5000, 8000, 10000, 12000).forEach { goal ->
+                                StudioActionButton(
+                                    text = "${goal / 1000}k",
+                                    onClick = { studioVm.setStepGoal(goal) },
+                                    modifier = Modifier.weight(1f),
+                                    primary = studio.dailyStepGoal == goal,
+                                    height = 36.dp,
+                                )
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StudioActionButton("-1,000", onClick = { studioVm.setStepGoal(studio.dailyStepGoal - 1000) }, modifier = Modifier.weight(1f), primary = false, height = 36.dp)
+                            StudioActionButton("+1,000", onClick = { studioVm.setStepGoal(studio.dailyStepGoal + 1000) }, modifier = Modifier.weight(1f), primary = false, height = 36.dp)
+                            StudioActionButton("Sensor", onClick = { fitLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) }, modifier = Modifier.weight(1f), primary = false, height = 36.dp)
+                        }
+
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            CustomizerGroupLabel("BACKGROUND OPACITY")
+                            Text("${(dailyCfg.backgroundOpacity * 100f).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        val opState = remember(appWidgetId) { SliderState(dailyCfg.backgroundOpacity, 0, 0.15f..1.0f) }
+                        LaunchedEffect(dailyCfg.backgroundOpacity) {
+                            if (kotlin.math.abs(opState.value - dailyCfg.backgroundOpacity) > 0.01f) opState.value = dailyCfg.backgroundOpacity
+                        }
+                        Slider(
+                            state = opState,
+                            onValueChange = { op ->
+                                opState.value = op
+                                studioVm.updateNothingDaily { it.copy(backgroundOpacity = op) }
+                            },
+                        )
+
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            CustomizerGroupLabel("CORNER RADIUS")
+                            Text("${dailyCfg.cornerRadiusDp.roundToInt()} dp", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        val radState = remember(appWidgetId) { SliderState(dailyCfg.cornerRadiusDp, 0, 12f..32f) }
+                        LaunchedEffect(dailyCfg.cornerRadiusDp) {
+                            if (kotlin.math.abs(radState.value - dailyCfg.cornerRadiusDp) > 0.2f) radState.value = dailyCfg.cornerRadiusDp
+                        }
+                        Slider(
+                            state = radState,
+                            onValueChange = { cr ->
+                                radState.value = cr
+                                studioVm.updateNothingDaily { it.copy(cornerRadiusDp = cr) }
+                            },
+                        )
+
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StudioActionButton(
+                                text = "Restore default",
+                                onClick = { studioVm.restoreNothingDailyDefaults(appWidgetId) },
+                                modifier = Modifier.weight(1f),
+                                primary = false,
+                                height = 40.dp,
+                            )
+                            StudioActionButton(
+                                text = "Save configuration",
+                                onClick = onBack,
+                                modifier = Modifier.weight(1.2f),
+                                primary = true,
+                                height = 40.dp,
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
         // Layout Variants
         section("Layout variant")
         item {
@@ -494,6 +731,7 @@ fun WidgetCustomizerScreen(
                     onRequestLocation = { locLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
                 )
             }
+            item { WeatherSyncCard() }
         }
 
         if (kind == WidgetKind.PROD_HABITS) {
@@ -501,7 +739,7 @@ fun WidgetCustomizerScreen(
             item { HabitsConfigCard(studioVm) }
         }
 
-        if (kind.category == WidgetCategory.FITNESS) {
+        if (kind != WidgetKind.NOTHING_DAILY && kind.category == WidgetCategory.FITNESS) {
             section("Fitness goal & sensor")
             item {
                 RowCard {
@@ -528,6 +766,7 @@ fun WidgetCustomizerScreen(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -631,7 +870,7 @@ private fun WeatherConfigCard(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {
                     Text(if (useDevice) "Using device location" else currentCity.ifBlank { "No city selected" }, style = MaterialTheme.typography.titleSmall)
-                    Text("Powered by Open-Meteo HTTPS", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Forecast and air quality from Open-Meteo", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = { studioVm.refreshWeatherNow() }, enabled = !busy) {
                     Icon(Icons.Default.Refresh, "Refresh weather")

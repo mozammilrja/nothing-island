@@ -68,14 +68,26 @@ class IslandDeviceTest {
 
     @Test fun timerDeepLinkOpensTimerScreen() {
         launch("timer")
-        assertNotNull(device.wait(Until.findObject(By.text("TIMER & STOPWATCH")), 5_000))
-        assertNotNull(device.findObject(By.text("NEW TIMER")))
+        assertNotNull(device.wait(Until.findObject(By.text("NEW TIMER")), 5_000))
+        assertNotNull(device.findObject(By.text("TIMER")))
+        assertNotNull(device.findObject(By.text("STOPWATCH")))
     }
 
     @Test fun troubleshootingShowsLiveChecks() {
         launch("troubleshooting")
-        assertNotNull(device.wait(Until.findObject(By.text("Accessibility service on")), 5_000))
+        assertNotNull(device.wait(Until.findObject(By.text("Accessibility service")), 5_000))
         assertNotNull(device.findObject(By.text("Notification access")))
+    }
+
+    @Test fun workoutShortcutsSelectTheirOwnActivity() {
+        for ((type, label) in listOf(
+            "OUTDOOR_WALK" to "OUTDOOR WALK",
+            "OUTDOOR_RUN" to "OUTDOOR RUN",
+            "STRENGTH" to "STRENGTH TRAINING",
+        )) {
+            launch("fitness/workouts/$type")
+            assertNotNull("Missing preset $type", device.wait(Until.findObject(By.text(label)), 5_000))
+        }
     }
 
     @Test fun overlayWindowSitsAtTheTop() {

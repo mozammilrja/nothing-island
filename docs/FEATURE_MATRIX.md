@@ -68,16 +68,31 @@ Statuses:
 | Screen recording | Restricted | Android 15+ only reports recording of this app |
 | Unlock animation / app lock | Needs device check | System BiometricPrompt only |
 
-## Widgets & Widget Studio (40 widgets)
+## Widgets & Widget Studio (52 widgets)
 | Feature | Status | Notes |
 |---|---|---|
-| 40 widgets × size-distinct layout variants (`CLOCK_*`, `WEATHER_*`, `BATTERY_*`, `MUSIC_*`, `CALENDAR_*`, `SYSTEM_*`, `PROD_*`, `FITNESS_*`, `ISLAND_*`, `SMART_CONTEXT`) | Verified (gallery & JVM) | `WidgetGalleryTest` renders and bounds-checks 264 PNGs (`0` issues); duplicate widgets removed (`44 -> 40`) |
+| 52 widgets × size-distinct layout variants (`CLOCK_*`, `WEATHER_*`, `BATTERY_*`, `MUSIC_*`, `CALENDAR_*`, `SYSTEM_*`, `PROD_*`, `FITNESS_*` (15 kinds), `ISLAND_*`, `SMART_CONTEXT`) | Verified (gallery, device & JVM) | Consolidated into 10 category AppWidget providers (`Clock`, `Weather`, `Battery`, `Music`, `Calendar`, `System`, `Productivity`, `Fitness`, `Dynamic Island`, `Smart Context`) with `WidgetConfigureActivity` style picker and grouped Widget Studio sections; `WidgetGalleryTest` renders/checks 312 PNGs (`0` issues) |
 | 11 per-widget design collections & custom accent/transparency/border/typography | Verified (gallery & JVM) | `WidgetThemes`, `WidgetStyleConfig`, `SmartWidgetTest` |
 | **Smart Context** priority-ordered adaptive widget | Verified (gallery & JVM) | Adapts to Music, Charging, Calendar, Weather, Timers, Bluetooth, Island; `WidgetGalleryTest.smartContextSwitchesByPriorityAndFallback` |
-| Widget Studio (search, category/favorite filters, collections, Smart Config) | Verified (UI & visual) | Live mini-widget previews per collection; `WidgetStudioUiTest` 1/1 & `ComponentsUiTest` 3/3 passed on Phone (2a); visually inspected on device (`studio_v3_top.png`) |
-| Weather telemetry (`Open-Meteo` forecast & city search) | Needs device check | `WeatherProvider` unit-tested with cached snapshots; live HTTP fetch requires unlocked network verification |
+| Widget Studio (search, category/favorite filters, collections, Smart Config) | Verified (UI & visual) | Live mini-widget previews per collection; `WidgetStudioUiTest` 1/1 & `ComponentsUiTest` 3/3 passed on Phone (2a) |
+| Nothing Weather sync | Verified | Phone (2a), Nothing Weather 3.6.2. An optional service reads five visible fields for the matching city. Current conditions fall back to Open-Meteo after one hour, when disabled or when the city differs |
+| Weather telemetry (Open-Meteo) | Verified for local forecast and fallback | Unit tests cover location changes, late responses and offline cache. Search and AQI use Open-Meteo independently of weather sync |
 | System telemetry (CPU core freqs/thermal, RAM, storage, network link & Rx/Tx) | Partial (Android) | On Phone (2a), `/proc/stat` is SELinux-denied, so CPU widget reports real `/sys/devices/system/cpu/cpu*/cpufreq` frequencies and thermal state rather than fabricated utilization |
-| Habits & daily step history (`Room` v2 `MIGRATION_1_2`) | Verified (Room DAO) | `DatabaseTest` 4/4 passed on Phone (2a); `TYPE_STEP_COUNTER` widget requires `ACTIVITY_RECOGNITION` grant |
+| Room v3 (`MIGRATION_2_3`, 18 Fitness tables + habits/steps/countdowns) | Verified (Room DAO) | `DatabaseTest` 6/6 passed on Phone (2a) including `MIGRATION_2_3` table verification & DAO round-trips |
+
+## Apple Fitness-Inspired Module (`:feature:fitness`)
+| Feature | Status | Notes |
+|---|---|---|
+| Single **Fitness** primary navigation tab (no secondary bottom bar) | Verified (device & UI test) | Visually verified on Phone (2a) (`live_fitness/fitness.png`); `FitnessScreenUiTest` 5/5 passed |
+| Summary dashboard (Activity Rings, Move/Exercise/Steps metrics, Weekly Rings, card reorder/hide/restore) | Verified (UI & visual) | Persisted in Room `fitness_profile`; `Edit Summary` sheet verified in `FitnessScreenUiTest` |
+| Recent Activity and workout history | Verified on Phone (2a) and emulator | Two latest completed workouts, day labels, details and All Workouts. Run and strength examples are test fixtures only. |
+| Workout shortcuts and session controls | Verified on emulator | Walk, Run and Lift open distinct presets. An open goal has no fabricated target. Tested pause, resume, finish and history. Outdoor GPS accuracy remains a field check. |
+| Step counter, hourly aggregation, active & resting BMR calories, weekday goals | Verified (JVM & UI) | `FitnessTrackerEngine` (`TYPE_STEP_COUNTER`/`DETECTOR`); unit tests verify BMR & MET calorie math |
+| Workout hub (21 types), GPS engine, km splits, GPX export, Epley 1RM, 30+ exercises, interactive `FitnessMuscleMap`, 4 routines | Verified (JVM, UI & visual) | Live `Exercise Library` + `Workouts` visually verified on Phone (2a); `FitnessEngineTest` covers 1RM, overload hints & GPX |
+| Offline Nutrition (42 Indian & international foods, barcodes, recipes) & Hydration (+200..750 ml, undo, beverage factors) | Verified (UI & visual) | Visually verified (`live_fitness/fitness_nutrition.png`, `fitness_hydration.png`); `FitnessScreenUiTest` covers Indian food filtering & quick hydration |
+| Manual Sleep, Body Measurements, Recovery Score & Guided Box Breathing on Nothing Island | Verified (device & visual) | Live box-breathing countdown (`4:59` + cyan lotus glyph) captured on Phone (2a) notch (`island_mindful_compact.png`); never fabricates unavailable vitals |
+| Trends, Calendar & 19 data-driven metallic/etched Awards | Verified (JVM & visual) | `First Workout` badge unlock observed on Phone (2a) (`fitness_awards.png`); `AwardCatalog` unit-tested |
+| 15 Fitness home-screen widgets (Dark & Light, `2x1` / `4x1` / `2x2` / `4x2`) | Verified (gallery) | 312 PNG gallery run cleanly (`sheet_fitness_2x2.png`, `sheet_fitness_4x1.png`, `sheet_fitness_light.png`) |
 
 ## Platform
 | Feature | Status | Notes |

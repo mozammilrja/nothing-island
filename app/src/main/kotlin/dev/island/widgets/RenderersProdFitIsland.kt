@@ -8,9 +8,13 @@ import dev.island.model.ActivityType
 import dev.island.model.Glyph
 import dev.island.model.IslandMode
 import dev.island.model.SmartSource
+import dev.island.model.WidgetCategory
 import dev.island.model.WidgetKind
 import dev.island.model.formatDuration
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.TextStyle
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -23,6 +27,23 @@ internal object RenderersProdFitIsland {
         kind: WidgetKind,
         snap: WidgetSnapshot,
         drawChronoTime: Boolean,
+    ): RectF? {
+        if (!snap.fitnessRich.available && kind.category == WidgetCategory.FITNESS &&
+            kind !in setOf(WidgetKind.FITNESS_STEPS, WidgetKind.FITNESS_WEEKLY, WidgetKind.FITNESS_RINGS,
+                WidgetKind.FITNESS_WORKOUT_LAUNCHER, WidgetKind.FITNESS_BREATHING_TIMER)
+        ) {
+            scope.compactMessage(Glyph.BOLT, kind.title, "Data unavailable")
+            scope.hit("open", 0f, 0f, scope.w, scope.h)
+            return null
+        }
+        return drawCard(scope, kind, snap, drawChronoTime)
+    }
+
+    private fun drawCard(
+        scope: WidgetPrimitives.CanvasScope,
+        kind: WidgetKind,
+        snap: WidgetSnapshot,
+        drawChronoTime: Boolean,
     ): RectF? = when (kind) {
         WidgetKind.PROD_POMODORO -> prodPomodoro(scope, snap, drawChronoTime)
         WidgetKind.PROD_COUNTDOWN -> { prodCountdown(scope, snap); null }
@@ -31,7 +52,24 @@ internal object RenderersProdFitIsland {
         WidgetKind.PROD_TIMELINE -> { prodTimeline(scope, snap); null }
         WidgetKind.FITNESS_RINGS -> { fitRings(scope, snap); null }
         WidgetKind.FITNESS_STEPS -> { fitSteps(scope, snap); null }
+        WidgetKind.FITNESS_DISTANCE -> { fitDistance(scope, snap); null }
+        WidgetKind.FITNESS_CALORIES -> { fitCalories(scope, snap); null }
+        WidgetKind.FITNESS_EXERCISE -> { fitExercise(scope, snap); null }
         WidgetKind.FITNESS_WEEKLY -> { fitWeekly(scope, snap); null }
+        WidgetKind.FITNESS_WORKOUT_LAUNCHER -> { fitWorkoutLauncher(scope, snap); null }
+        WidgetKind.FITNESS_WORKOUT_TIMER -> { fitWorkoutTimer(scope, snap); null }
+        WidgetKind.FITNESS_HYDRATION -> { fitHydration(scope, snap); null }
+        WidgetKind.FITNESS_NUTRITION -> { fitNutrition(scope, snap); null }
+        WidgetKind.FITNESS_SLEEP -> { fitSleep(scope, snap); null }
+        WidgetKind.FITNESS_WEIGHT -> { fitWeight(scope, snap); null }
+        WidgetKind.FITNESS_STREAK -> { fitStreak(scope, snap); null }
+        WidgetKind.FITNESS_RECOVERY -> { fitRecovery(scope, snap); null }
+        WidgetKind.FITNESS_SUMMARY -> { fitSummary(scope, snap); null }
+        WidgetKind.FITNESS_WORKOUT_CALENDAR -> { fitWorkoutCalendar(scope, snap); null }
+        WidgetKind.FITNESS_PERSONAL_RECORDS -> { fitPersonalRecords(scope, snap); null }
+        WidgetKind.FITNESS_BREATHING_TIMER -> { fitBreathingTimer(scope, snap); null }
+        WidgetKind.FITNESS_TRAINING_LOAD -> { fitTrainingLoad(scope, snap); null }
+        WidgetKind.FITNESS_GOALS -> { fitGoals(scope, snap); null }
         WidgetKind.ISLAND_DASHBOARD -> { islandDashboard(scope, snap); null }
         WidgetKind.ISLAND_CONTROLS -> { islandControls(scope, snap); null }
         WidgetKind.ISLAND_LIVE -> { islandLive(scope, snap); null }
@@ -340,6 +378,305 @@ internal object RenderersProdFitIsland {
         hit("action:fitness", 0f, 0f, w, h)
     }
 
+    private fun fitDistance(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        val distText = String.format(Locale.US, "%.2f", fr.distanceKm)
+        if (short) {
+            compactMetric(distText, "DISTANCE · KM", "${snap.fitness.todaySteps} steps")
+        } else {
+            tag("DISTANCE", pad, pad + 9f)
+            dots(distText, pad, h * 0.58f, min(h * 0.36f, 40f), p.fg, w - 2 * pad, align = Paint.Align.LEFT)
+            label("kilometers · ${snap.fitness.todaySteps} steps", pad, h - pad, 11.5f, p.dim, maxW = w - 2 * pad)
+        }
+        hit("action:fitness", 0f, 0f, w, h)
+    }
+
+    private fun fitCalories(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        val ratio = if (fr.moveGoalKcal > 0) (fr.moveKcal.toFloat() / fr.moveGoalKcal).coerceIn(0f, 1f) else 0f
+        if (short) {
+            compactMetric("${fr.moveKcal}", "MOVE KCAL", "/ ${fr.moveGoalKcal} kcal")
+        } else {
+            tag("ACTIVE CALORIES", pad, pad + 9f)
+            dots("${fr.moveKcal}", w / 2f, h * 0.54f, min(h * 0.34f, 38f), p.accent, w - 2 * pad)
+            label("/ ${fr.moveGoalKcal} kcal goal", w / 2f, h * 0.73f, 11f, p.dim, maxW = w - 2 * pad, align = Paint.Align.CENTER)
+            ledStrip(pad, h - pad - 10f, w - 2 * pad, 6f, 12, ratio, p.accent)
+        }
+        hit("action:fitness", 0f, 0f, w, h)
+    }
+
+    private fun fitExercise(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        val ratio = if (fr.exerciseGoalMin > 0) (fr.exerciseMin.toFloat() / fr.exerciseGoalMin).coerceIn(0f, 1f) else 0f
+        if (short) {
+            compactMetric("${fr.exerciseMin}m", "EXERCISE", "/ ${fr.exerciseGoalMin} min")
+        } else {
+            val r = (min(w, h) / 2f - 24f).coerceAtLeast(22f)
+            tag("EXERCISE", pad, pad + 9f)
+            arcRing(w / 2f, h / 2f + 4f, r, 4.5f, ratio, p.accent)
+            dots("${fr.exerciseMin}", w / 2f, h / 2f + 10f, r * 0.68f, p.fg, r * 1.3f)
+            label("${fr.exerciseGoalMin} min goal", w / 2f, h - 10f, 10.5f, p.dim, align = Paint.Align.CENTER)
+        }
+        hit("action:fitness", 0f, 0f, w, h)
+    }
+
+    private fun fitWorkoutLauncher(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        tag("WORKOUT LAUNCHER", pad, pad + 9f)
+        if (short && w < 230f) {
+            val bh = min(32f, h - 28f)
+            val y = h - bh - 8f
+            pillButton("action:fitness_workouts", "Start Workout", pad, y, w - pad, y + bh, filled = true)
+        } else {
+            val bw = ((w - pad * 2 - 16f) / 3f).coerceAtLeast(44f)
+            val bh = if (short) min(34f, h - 28f) else 42f
+            val y = if (short) h - bh - 8f else h / 2f - bh / 2f + 8f
+            pillButton("action:fitness_walk", "Walk", pad, y, pad + bw, y + bh, filled = false)
+            pillButton("action:fitness_run", "Run", pad + bw + 8f, y, pad + bw * 2f + 8f, y + bh, filled = true)
+            pillButton("action:fitness_lift", "Lift", pad + (bw + 8f) * 2f, y, pad + bw * 3f + 16f, y + bh, filled = false)
+        }
+    }
+
+    private fun fitWorkoutTimer(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val pad = if (h < 115f) 10f else 16f
+        if (fr.activeWorkoutTitle != null) {
+            compactMetric("${fr.activeWorkoutMinutes}m", "ACTIVE WORKOUT", fr.activeWorkoutTitle)
+        } else {
+            compactMetric("00:00", "WORKOUT TIMER", "Tap to start a session")
+        }
+        hit("action:fitness_workouts", 0f, 0f, w, h)
+    }
+
+    private fun fitHydration(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        val ratio = if (fr.waterGoalMl > 0) (fr.waterMl.toFloat() / fr.waterGoalMl).coerceIn(0f, 1f) else 0f
+        if (short && w < 230f) {
+            compactMetric("${fr.waterMl}", "HYDRATION", "/ ${fr.waterGoalMl} ml")
+            hit("action:fitness", 0f, 0f, w, h)
+        } else if (!short) {
+            tag("HYDRATION", pad, pad + 9f)
+            dots("${fr.waterMl}", pad, h * 0.48f, 32f, p.fg, w - 2 * pad, align = Paint.Align.LEFT)
+            label("/ ${fr.waterGoalMl} ml target", pad, h * 0.61f, 11.5f, p.dim, maxW = w - 2 * pad)
+            ledStrip(pad, h * 0.68f, w - 2 * pad, 6f, 12, ratio, p.accent)
+            val bw = (w - pad * 2 - 10f) / 2f
+            val by = h - pad - 30f
+            hit("action:fitness", 0f, 0f, w, by - 4f)
+            pillButton("fitness:water:250", "+250 ml", pad, by, pad + bw, by + 30f, filled = false)
+            pillButton("fitness:water:500", "+500 ml", pad + bw + 10f, by, w - pad, by + 30f, filled = true)
+        } else {
+            tag("HYDRATION · ${fr.waterGoalMl} ML", pad, pad + 9f)
+            val bw = min(92f, (w - pad * 2) * 0.36f)
+            dots("${fr.waterMl} ml", pad, h * 0.72f, 22f, p.fg, w - pad * 2 - bw - 12f, align = Paint.Align.LEFT)
+            pillButton("fitness:water:250", "+250 ml", w - pad - bw, h / 2f - 15f, w - pad, h / 2f + 15f, filled = true)
+            hit("action:fitness", 0f, 0f, w - pad - bw - 4f, h)
+        }
+    }
+
+    private fun fitNutrition(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        val ratio = if (fr.caloriesGoal > 0) (fr.caloriesEaten.toFloat() / fr.caloriesGoal).coerceIn(0f, 1f) else 0f
+        if (short) {
+            compactMetric("${fr.caloriesEaten}", "NUTRITION KCAL", "P ${fr.proteinG}g · C ${fr.carbsG}g · F ${fr.fatG}g")
+        } else {
+            tag("NUTRITION", pad, pad + 9f)
+            dots("${fr.caloriesEaten}", pad, h * 0.50f, 32f, p.accent, w - 2 * pad, align = Paint.Align.LEFT)
+            label("/ ${fr.caloriesGoal} kcal · P ${fr.proteinG}g · C ${fr.carbsG}g · F ${fr.fatG}g", pad, h * 0.68f, 11.5f, p.dim, maxW = w - 2 * pad)
+            ledStrip(pad, h - pad - 10f, w - 2 * pad, 6f, 14, ratio, p.accent)
+        }
+        hit("action:fitness", 0f, 0f, w, h)
+    }
+
+    private fun fitSleep(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        val hrs = String.format(Locale.US, "%.1f", fr.sleepHours)
+        if (short) {
+            compactMetric("${hrs}h", "SLEEP", "Goal ${String.format(Locale.US, "%.1f", fr.sleepGoalHours)}h")
+        } else {
+            tag("SLEEP", pad, pad + 9f)
+            dots("${hrs}h", w / 2f, h * 0.56f, min(h * 0.34f, 36f), p.fg, w - 2 * pad)
+            label("Goal ${String.format(Locale.US, "%.1f", fr.sleepGoalHours)} hrs", w / 2f, h * 0.76f, 11f, p.dim, align = Paint.Align.CENTER)
+            ledStrip(pad, h - pad - 10f, w - 2 * pad, 6f, 10, (fr.sleepHours / fr.sleepGoalHours.coerceAtLeast(1f)).coerceIn(0f, 1f), p.accent)
+        }
+        hit("action:fitness", 0f, 0f, w, h)
+    }
+
+    private fun fitWeight(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        val wt = String.format(Locale.US, "%.1f", fr.weightKg)
+        if (short) {
+            compactMetric("$wt", "WEIGHT KG", "Target ${String.format(Locale.US, "%.1f", fr.targetWeightKg)} kg")
+        } else {
+            tag("BODY WEIGHT", pad, pad + 9f)
+            dots(wt, w / 2f, h * 0.56f, min(h * 0.34f, 36f), p.fg, w - 2 * pad)
+            label("kg · Target ${String.format(Locale.US, "%.1f", fr.targetWeightKg)} kg", w / 2f, h - pad, 11f, p.dim, maxW = w - 2 * pad, align = Paint.Align.CENTER)
+        }
+        hit("action:fitness", 0f, 0f, w, h)
+    }
+
+    private fun fitStreak(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        if (short) {
+            compactMetric("${fr.streakDays}d", "STREAK", "Consecutive active days")
+        } else {
+            tag("FITNESS STREAK", pad, pad + 9f)
+            dots("${fr.streakDays}", w / 2f, h * 0.56f, min(h * 0.38f, 44f), p.accent, w - 2 * pad)
+            label("Consecutive active days", w / 2f, h - pad, 11f, p.dim, maxW = w - 2 * pad, align = Paint.Align.CENTER)
+        }
+        hit("action:fitness", 0f, 0f, w, h)
+    }
+
+    private fun fitRecovery(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        if (short) {
+            compactMetric("${fr.recoveryScore}", "RECOVERY", fr.recoveryLabel)
+        } else {
+            val r = (min(w, h) / 2f - 24f).coerceAtLeast(22f)
+            tag("RECOVERY", pad, pad + 9f)
+            arcRing(w / 2f, h / 2f + 4f, r, 4.5f, (fr.recoveryScore / 100f).coerceIn(0f, 1f), p.accent)
+            dots("${fr.recoveryScore}", w / 2f, h / 2f + 10f, r * 0.68f, p.fg, r * 1.3f)
+            label(fr.recoveryLabel, w / 2f, h - 10f, 10.5f, p.dim, align = Paint.Align.CENTER)
+        }
+        hit("action:fitness", 0f, 0f, w, h)
+    }
+
+    private fun fitSummary(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val f = snap.fitness
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        if (short) {
+            compactMetric("${fr.moveKcal}", "FITNESS SUMMARY", "${f.todaySteps} steps · ${fr.exerciseMin}m · ${fr.waterMl}ml")
+        } else {
+            tag("FITNESS SUMMARY", pad, pad + 9f)
+            val r = min(h * 0.30f, 34f)
+            val cx = pad + r + 4f
+            val cy = h / 2f + 6f
+            arcRing(cx, cy, r, 4f, (fr.moveKcal.toFloat() / fr.moveGoalKcal.coerceAtLeast(1)).coerceIn(0f, 1f), p.accent)
+            arcRing(cx, cy, r * 0.68f, 3.5f, f.progress, p.fg)
+            val tx = cx + r + 14f
+            val tw = (w - tx - pad).coerceAtLeast(40f)
+            label("Move ${fr.moveKcal}/${fr.moveGoalKcal} kcal", tx, cy - 12f, 12.5f, p.accent, medium, maxW = tw)
+            label("${f.todaySteps} steps · ${fr.exerciseMin} min", tx, cy + 8f, 12f, p.fg, maxW = tw)
+            label("Water ${fr.waterMl} ml · Sleep ${String.format(Locale.US, "%.1f", fr.sleepHours)}h", tx, cy + 26f, 11f, p.dim, maxW = tw)
+        }
+        hit("action:fitness", 0f, 0f, w, h)
+    }
+
+    private fun fitWorkoutCalendar(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val days = (0..6).map { i -> fr.activeDaysThisWeek.getOrElse(i) { false } }
+        val activeCount = days.count { it }
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        if (short && w < 230f) {
+            compactMetric("${activeCount}d", "WORKOUT WEEK", "Active days this week")
+        } else {
+            tag("WORKOUT CALENDAR · $activeCount/7 DAYS", pad, pad + 9f)
+            // The repository supplies the last seven days ending today, even in the middle of a week.
+            val today = Instant.ofEpochMilli(snap.nowWallMs).atZone(ZoneId.systemDefault()).dayOfWeek
+            val labels = (6L downTo 0L).map { today.minus(it).getDisplayName(TextStyle.NARROW, Locale.getDefault()) }
+            val slotW = (w - 2f * pad) / 7f
+            val r = min(slotW * 0.28f, if (short) 10f else 14f)
+            val cy = if (short) h * 0.62f else h * 0.56f
+            days.forEachIndexed { idx, active ->
+                val cx = pad + idx * slotW + slotW / 2f
+                arcRing(cx, cy, r, if (short) 2.5f else 3.2f, if (active) 1f else 0.15f, if (active) p.accent else p.dim)
+                if (!short) {
+                    label(labels[idx], cx, h - pad - 2f, 10f, if (active) p.fg else p.dim, medium, align = Paint.Align.CENTER)
+                }
+            }
+        }
+        hit("open", 0f, 0f, w, h)
+    }
+
+    private fun fitPersonalRecords(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        val prVal = if (fr.topPrWeightKg > 0f) "${fr.topPrWeightKg.roundToInt()}" else "—"
+        if (short) {
+            compactMetric("${prVal}kg", "PERSONAL RECORD", fr.topPrLabel)
+        } else {
+            tag("PERSONAL RECORD", pad, pad + 9f)
+            dots(prVal, w / 2f, h * 0.52f, min(h * 0.34f, 38f), p.accent, w - 2 * pad)
+            label("${fr.topPrLabel} · EST 1RM KG", w / 2f, h - pad - 2f, 10.5f, p.dim, maxW = w - 2 * pad, align = Paint.Align.CENTER)
+        }
+        hit("open", 0f, 0f, w, h)
+    }
+
+    private fun fitBreathingTimer(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        if (short) {
+            compactMetric("4-4", "BOX BREATHING", "Inhale · Hold · Exhale · Rest")
+        } else {
+            val r = (min(w, h) / 2f - 24f).coerceAtLeast(22f)
+            tag("BREATH CADENCE", pad, pad + 9f)
+            arcRing(w / 2f, h / 2f + 4f, r, 4f, 0.75f, p.accent)
+            dots("4-4", w / 2f, h / 2f + 10f, r * 0.62f, p.fg, r * 1.3f)
+            label("2m Island Guided", w / 2f, h - 10f, 10.5f, p.dim, align = Paint.Align.CENTER)
+        }
+        hit("open", 0f, 0f, w, h)
+    }
+
+    private fun fitTrainingLoad(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        val ratioTxt = String.format(Locale.US, "%.2f", fr.acuteLoadRatio)
+        if (short) {
+            compactMetric(ratioTxt, "TRAINING LOAD", "${fr.workoutsLast7d} sessions / 7d")
+        } else {
+            tag("TRAINING LOAD", pad, pad + 9f)
+            dots(ratioTxt, w / 2f, h * 0.52f, min(h * 0.32f, 34f), p.fg, w - 2 * pad)
+            label("${fr.workoutsLast7d} sessions · Acute ratio", w / 2f, h * 0.71f, 10.5f, p.dim, maxW = w - 2 * pad, align = Paint.Align.CENTER)
+            ledStrip(pad, h - pad - 10f, w - 2 * pad, 6f, 10, (fr.acuteLoadRatio / 1.8f).coerceIn(0f, 1f), p.accent)
+        }
+        hit("open", 0f, 0f, w, h)
+    }
+
+    private fun fitGoals(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
+        val fr = snap.fitnessRich
+        val f = snap.fitness
+        val short = h < 115f
+        val pad = if (short) 10f else 16f
+        if (short) {
+            compactMetric("${(f.progress * 100).roundToInt()}%", "DAILY GOALS", "${f.todaySteps}/${f.goal} steps · ${fr.moveKcal} kcal")
+        } else {
+            tag("DAILY GOALS", pad, pad + 9f)
+            val mProg = if (fr.moveGoalKcal > 0) (fr.moveKcal.toFloat() / fr.moveGoalKcal).coerceIn(0f, 1f) else 0f
+            val eProg = if (fr.exerciseGoalMin > 0) (fr.exerciseMin.toFloat() / fr.exerciseGoalMin).coerceIn(0f, 1f) else 0f
+            val bw = w - 2f * pad
+            label("STEPS · ${f.todaySteps}/${f.goal}", pad, h * 0.34f, 10.5f, p.fg, medium, maxW = bw)
+            ledStrip(pad, h * 0.39f, bw, 5f, 14, f.progress, p.fg)
+            label("MOVE · ${fr.moveKcal}/${fr.moveGoalKcal} KCAL", pad, h * 0.56f, 10.5f, p.accent, medium, maxW = bw)
+            ledStrip(pad, h * 0.61f, bw, 5f, 14, mProg, p.accent)
+            label("EXERCISE · ${fr.exerciseMin}/${fr.exerciseGoalMin} MIN", pad, h * 0.78f, 10.5f, p.dim, medium, maxW = bw)
+            ledStrip(pad, h * 0.83f, bw, 5f, 14, eProg, p.fg)
+        }
+        hit("open", 0f, 0f, w, h)
+    }
+
     private fun fitSteps(s: WidgetPrimitives.CanvasScope, snap: WidgetSnapshot) = with(s) {
         if (fitnessUnavailable(s, snap, "STEPS")) return
         val f = snap.fitness
@@ -536,8 +873,9 @@ internal object RenderersProdFitIsland {
             }
             SmartItem(source, it.title.ifBlank { "Calendar" }, time, Glyph.CALENDAR, "action:calendar")
         }
-        SmartSource.WEATHER -> (weather as? WeatherProvider.Status.Ready)?.snapshot?.let {
-            SmartItem(source, "${it.tempC.roundToInt()}° · ${it.city}", WeatherProvider.conditionLabel(it.weatherCode),
+        SmartSource.WEATHER -> (weather as? WeatherProvider.Status.Ready)?.let {
+            val now = it.current(nothingWeather, nowElapsedMs)
+            SmartItem(source, "${dailyConfig.tempUnit.degrees(now.tempC)}° · ${it.snapshot.city}", now.condition,
                 Glyph.THERMOMETER, "action:refresh_weather")
         }
         SmartSource.ISLAND -> islandState.primary?.takeUnless {

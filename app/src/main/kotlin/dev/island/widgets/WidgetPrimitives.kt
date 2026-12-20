@@ -36,7 +36,7 @@ import kotlin.math.sin
  * dot-matrix displays, LED strips, circular rings, segmented bars, pixel graphs, 7-segment counters,
  * analog dials, waveforms, radial gauges, monochrome illustrations, dot-grid textures, status badges, and controls.
  */
-class WidgetPrimitives(private val context: Context) {
+class WidgetPrimitives(val context: Context) {
     private val density = context.resources.displayMetrics.density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -63,26 +63,49 @@ class WidgetPrimitives(private val context: Context) {
         hDp: Float,
         style: WidgetStyleConfig,
         forceDark: Boolean? = null,
+        paletteOverride: WidgetPalette? = null,
+        cornerOverrideDp: Float? = null,
+        stackIndex: Int = 0,
+        stackCount: Int = 0,
+        pixelBudget: Int = Int.MAX_VALUE,
         draw: CanvasScope.() -> Unit,
     ): WidgetArt.Frame {
         val w = wDp.coerceAtLeast(100f)
         val h = hDp.coerceAtLeast(60f)
-        val scale = min(1f, 900f / (w * density))
+        val scale = minOf(1f, 900f / (w * density), kotlin.math.sqrt(pixelBudget / (w * h)) / density)
         val bw = (w * density * scale).toInt().coerceAtLeast(1)
         val bh = (h * density * scale).toInt().coerceAtLeast(1)
         val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.scale(scale, scale)
-        val pal = WidgetPalette.resolve(context, style, forceDark)
-        val rad = min(cornerDp, min(w, h) * 0.34f)
+        val pal = paletteOverride ?: WidgetPalette.resolve(context, style, forceDark)
+        val rawCorner = cornerOverrideDp ?: cornerDp
+        val rad = min(rawCorner, min(w, h) * 0.34f)
         val cardRect = RectF(0f, 0f, w * density, h * density)
 
         fill.color = pal.bg
         canvas.drawRoundRect(cardRect, rad * density, rad * density, fill)
 
-        val scope = CanvasScope(canvas, w, h, pal, style, rad)
+        // Keep the page indicator clear of card text, controls and their tap targets.
+        val gutter = if (stackCount == 0) 0f else if (w < 230f) 13f else 18f
+        val scope = CanvasScope(canvas, w - gutter, h, pal, style, rad)
         if (pal.showDotGrid) scope.dotGridBackground(12f, 20)
         scope.draw()
+        if (stackCount > 1) {
+            val x = (w - gutter * 0.60f) * density
+            val step = min(10f, (h - 32f) / stackCount) * density
+            val radius = min(2.2f * density, step * 0.25f)
+            val centerY = h * density / 2f
+            val firstY = centerY - ((stackCount - 1) / 2f) * step
+            val lastY = centerY + ((stackCount - 1) / 2f) * step
+            for (index in 0 until stackCount) {
+                val y = firstY + index * step
+                val active = index == stackIndex
+                val halfHeight = if (active) radius * 1.85f else radius
+                fill.color = if (active) WidgetPalette.NOTHING_RED else WidgetPalette.withAlpha(pal.fg, 76)
+                canvas.drawRoundRect(x - radius, y - halfHeight, x + radius, y + halfHeight, radius, radius, fill)
+            }
+        }
         scope.drawCardBorder(cardRect, rad)
         return WidgetArt.Frame(bmp, scope.hits)
     }
@@ -97,10 +120,17 @@ class WidgetPrimitives(private val context: Context) {
     ) {
         val hits = mutableListOf<WidgetArt.Hit>()
         val fill: Paint get() = this@WidgetPrimitives.fill
+        val stroke: Paint get() = this@WidgetPrimitives.stroke
+        val path: Path get() = this@WidgetPrimitives.path
         val regular: Typeface get() = this@WidgetPrimitives.regular
         val medium: Typeface get() = this@WidgetPrimitives.medium
         val mono: Typeface get() = this@WidgetPrimitives.mono
         fun d(v: Float): Float = v * density
+        fun measureTextDp(s: String, face: Typeface, sp: Float): Float {
+            text.typeface = face
+            text.textSize = d(sp)
+            return text.measureText(s) / density
+        }
         fun hit(id: String, l: Float, t: Float, r: Float, b: Float) {
             hits += WidgetArt.Hit(id, RectF(l.coerceIn(0f, w), t.coerceIn(0f, h), r.coerceIn(0f, w), b.coerceIn(0f, h)))
         }

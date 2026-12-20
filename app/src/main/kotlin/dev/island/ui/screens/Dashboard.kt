@@ -59,7 +59,9 @@ fun DashboardScreen(vm: AppViewModel, go: (String) -> Unit) {
         item {
             val (title, detail, ok) = when {
                 !st.accessibility -> Triple("Overlay is off", "Turn on the accessibility service to show the island", false)
+                !st.overlayRunning -> Triple("Overlay disconnected", "Turn the accessibility service off and on to reconnect", false)
                 !st.notificationAccess -> Triple("Notification access is off", "Music, calls and alerts won't appear", false)
+                !st.notificationListenerConnected -> Triple("Notification listener disconnected", "Reconnect to receive music, calls and alerts", false)
                 !s.enabled -> Triple("Paused", "The island is switched off", false)
                 else -> Triple("Running", "Showing: ${state.mode.name.lowercase().replace('_', ' ')}" + (state.hideReason.takeIf { it.name != "NONE" }?.let { " · hidden (${it.name.lowercase().replace('_', ' ')})" } ?: ""), true)
             }
@@ -104,10 +106,10 @@ fun ActivitiesHubScreen(go: (String) -> Unit) {
     }
 }
 
-/** Tab: how the island and the app look and move. */
+/** How the island and the app look and move (opened from Settings). */
 @Composable
-fun AppearanceHubScreen(go: (String) -> Unit) {
-    IslandScreen("Appearance", onBack = null) {
+fun AppearanceHubScreen(go: (String) -> Unit, back: () -> Unit) {
+    IslandScreen("Appearance", back) {
         section("Look")
         item { NavRow("Theme & colours", "App theme, island cards, accent", Icons.Default.Palette) { go(Routes.APPEARANCE) } }
         item { NavRow("Position & size", null, Icons.Default.CropFree) { go(Routes.POSITION) } }
@@ -119,10 +121,12 @@ fun AppearanceHubScreen(go: (String) -> Unit) {
     }
 }
 
-/** Tab: privacy, behaviour, help and about. */
+/** Tab: appearance, privacy, behaviour, help and about. */
 @Composable
 fun SettingsHubScreen(go: (String) -> Unit) {
     IslandScreen("Settings", onBack = null) {
+        section("Appearance")
+        item { NavRow("Appearance", "Theme, position, calibration, animation, preview", Icons.Default.Palette) { go(Routes.APPEARANCE_HUB) } }
         section("Privacy & behaviour")
         item { NavRow("Privacy", null, Icons.Default.Shield) { go(Routes.PRIVACY) } }
         item { NavRow("Lock screen", null, Icons.Default.Lock) { go(Routes.LOCK_SCREEN) } }
