@@ -258,7 +258,7 @@ internal object RenderersCalSystem {
             c.drawRoundRect(d(l + 6f), d(bt + 5f), d(l + 9f), d(bb - 5f), d(1.5f), d(1.5f), fill)
             val cy = (bt + bb) / 2f + 4f
             label(ev.title, l + 16f, cy, 12.5f, p.fg, medium, maxW = w - 2 * pad - 88f)
-            val tStr = if (ev.allDay) "DAY" else fmt.format(Date(ev.beginMs)).uppercase()
+            val tStr = agendaWhen(ev, snap.nowWallMs, fmt)
             label(tStr, w - pad - 10f, cy, 10.5f, p.dim, medium, maxW = 68f, align = Paint.Align.RIGHT)
         }
         hit("action:calendar", 0f, 0f, w, h)
@@ -485,4 +485,22 @@ internal object RenderersCalSystem {
         b >= 1_000L -> "%.0fK".format(b / 1_000.0)
         else -> "${b}B"
     }
+}
+
+/**
+ * Right-hand label of an agenda row: "TODAY" / "TMRW" / weekday for all-day events, the time for today's events
+ * and "FRI 9:00 AM" for later days. All-day events are stored at UTC midnight, so their date is read in UTC.
+ */
+private fun agendaWhen(ev: dev.island.integrations.CalendarProvider.EventItem, nowMs: Long, time: SimpleDateFormat): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+    val day = java.time.Instant.ofEpochMilli(ev.beginMs).atZone(if (ev.allDay) java.time.ZoneOffset.UTC else zone).toLocalDate()
+    val dayLabel = when (java.time.temporal.ChronoUnit.DAYS.between(today, day)) {
+        0L -> if (ev.allDay) "TODAY" else ""
+        1L -> "TMRW"
+        else -> day.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault()).uppercase()
+    }
+    if (ev.allDay || ev.beginMs <= nowMs && dayLabel.isEmpty()) return dayLabel.ifEmpty { "NOW" }
+    val t = time.format(Date(ev.beginMs)).uppercase()
+    return if (dayLabel.isEmpty()) t else "$dayLabel $t"
 }

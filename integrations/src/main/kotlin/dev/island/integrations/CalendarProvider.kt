@@ -97,14 +97,14 @@ class CalendarProvider @Inject constructor(
         context.contentResolver.query(
             uri.build(),
             arrayOf(CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END, CalendarContract.Instances.ALL_DAY),
-            null, null, CalendarContract.Instances.BEGIN,
+            "${CalendarContract.Instances.VISIBLE} = 1", null, CalendarContract.Instances.BEGIN,
         )?.use { c ->
             while (c.moveToNext()) {
                 if (c.getInt(4) == 1) continue
                 out += Meeting(c.getLong(0), c.getString(1).orEmpty(), c.getLong(2), c.getLong(3))
             }
         }
-        out
+        out.distinctBy { it.title.trim().lowercase() to it.begin }
     }.getOrDefault(emptyList())
 
     private fun publish() {
@@ -176,7 +176,8 @@ class CalendarProvider @Inject constructor(
                     CalendarContract.Instances.END,
                     CalendarContract.Instances.ALL_DAY,
                 ),
-                null, null, CalendarContract.Instances.BEGIN,
+                // Only calendars the user shows in their calendar app.
+                "${CalendarContract.Instances.VISIBLE} = 1", null, CalendarContract.Instances.BEGIN,
             )?.use { c ->
                 while (c.moveToNext()) {
                     out += EventItem(
@@ -188,7 +189,8 @@ class CalendarProvider @Inject constructor(
                     )
                 }
             }
-            out
+            // The same event often exists in several calendars (e.g. holidays from two accounts): show it once.
+            out.distinctBy { Triple(it.title.trim().lowercase(), it.beginMs, it.allDay) }
         }.getOrDefault(emptyList())
     }
 
