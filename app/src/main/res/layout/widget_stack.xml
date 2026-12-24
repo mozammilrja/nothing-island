@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The StackView is sized and offset in code (StackRemoteViews.fitFrontCard) so only the front card is visible;
+     this frame clips the stacked edges behind it. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:clipChildren="true"
+    android:clipToOutline="true">
 
     <StackView
         android:id="@+id/stack_cards"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:layout_gravity="top|start"
         android:loopViews="true"
         android:contentDescription="@string/widget_stack" />
 </FrameLayout>

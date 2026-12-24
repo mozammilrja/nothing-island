@@ -429,6 +429,9 @@ object WidgetUpdater {
             snapshot, drawChronoTime = false, forceDark = dark, stackIndex = stackIndex, pixelBudget = pixelBudget)
         if (stackTargets != null) {
             v.setContentDescription(android.R.id.background, "${kind.title}, card ${stackIndex + 1} of ${style.stackConfig().cards.size}")
+            // StackView measures cards "at most" its size; an explicit size keeps every card exactly as big as the widget.
+            v.setViewLayoutWidth(android.R.id.background, w, TypedValue.COMPLEX_UNIT_DIP)
+            v.setViewLayoutHeight(android.R.id.background, h, TypedValue.COMPLEX_UNIT_DIP)
         }
         v.setImageViewBitmap(R.id.canvas, rendered.frame.bitmap)
 
@@ -466,8 +469,8 @@ object WidgetUpdater {
         return v
     }
 
-    private fun android.graphics.RectF.scaleForStack(): android.graphics.RectF =
-        android.graphics.RectF(left * 0.878f, top * 0.852f, right * 0.878f, bottom * 0.852f)
+    /** Stack cards are shown at full widget size (see StackRemoteViews.fitFrontCard), so tap areas need no scaling. */
+    private fun android.graphics.RectF.scaleForStack(): android.graphics.RectF = this
 
     private fun place(v: RemoteViews, id: Int, r: android.graphics.RectF) {
         val dip = TypedValue.COMPLEX_UNIT_DIP

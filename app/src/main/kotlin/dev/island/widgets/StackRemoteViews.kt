@@ -1,5 +1,6 @@
 package dev.island.widgets
 
+import android.util.TypedValue
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
@@ -10,9 +11,13 @@ import dev.island.model.SmartStackConfig
 import dev.island.model.WidgetKind
 
 /**
- * Smart Stack renders cards inside a swipeable `<StackView>` with single-size `RemoteViews`,
- * stable item IDs, and persisted active index so vertical up/down swiping and periodic
- * widget updates work cleanly across launchers without clipping or blanking.
+ * Smart Stack: one full-size card at a time that changes with a vertical swipe, like the iPhone stack.
+ *
+ * The only swipeable collection a home-screen widget can use is `<StackView>`, which draws the cards behind the
+ * current one peeking out along the top and right edges (each card is 90 % of the view, minus a 4 dp frame, and
+ * the front card sits at the bottom left). To show a single flat card, the StackView is made larger than the
+ * widget and shifted up and left so the front card exactly covers the widget; the peeking edges then fall outside
+ * the widget and are clipped. Each card draws its own page dots, so the indicator follows the swipe.
  */
 internal class StackRemoteViews {
     private data class Selection(val config: SmartStackConfig, val first: WidgetKind)
@@ -65,18 +70,40 @@ internal class StackRemoteViews {
         val result = RemoteViews(context.packageName, R.layout.widget_stack).apply {
             setRemoteAdapter(R.id.stack_cards, items.build())
             setPendingIntentTemplate(R.id.stack_cards, template)
+            fitFrontCard(this, activeSize)
         }
         update(result)
         published[widgetId] = selection
     }
 
+    /** Sizes the StackView so its front card is exactly [size] and the stacked edges fall outside the widget. */
+    private fun fitFrontCard(v: RemoteViews, size: SizeF) {
+        val dip = TypedValue.COMPLEX_UNIT_DIP
+        // Room for a card of exactly [size] (cards set their own size, StackView only offers a maximum), with slack.
+        val w = (size.width + 2 * FRAME_DP + SLACK_DP) / CARD_FRACTION
+        val h = (size.height + 2 * FRAME_DP + SLACK_DP) / CARD_FRACTION
+        v.setViewLayoutWidth(R.id.stack_cards, w, dip)
+        v.setViewLayoutHeight(R.id.stack_cards, h, dip)
+        v.setViewLayoutMargin(R.id.stack_cards, RemoteViews.MARGIN_LEFT, -FRAME_DP, dip)
+        // The front card is pushed down by the perspective shift (10 % of the view height) and the frame, and sits at
+        // the bottom of its slot, so it is also lower by the slack.
+        v.setViewLayoutMargin(R.id.stack_cards, RemoteViews.MARGIN_TOP, -(h * (1 - CARD_FRACTION) + FRAME_DP + SLACK_DP), dip)
+    }
+
+    /** The launcher's size for the current orientation: the narrowest cell shape in portrait, the widest in landscape. */
     private fun chooseSize(context: Context, sizes: List<SizeF>): SizeF {
         if (sizes.size <= 1) return sizes.first()
         val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        return if (isLandscape) {
-            sizes.maxByOrNull { it.width / it.height.coerceAtLeast(1f) } ?: sizes.first()
-        } else {
-            sizes.minByOrNull { kotlin.math.abs(it.width - it.height * 2f) } ?: sizes.first()
-        }
+        val ratio = { s: SizeF -> s.width / s.height.coerceAtLeast(1f) }
+        return (if (isLandscape) sizes.maxByOrNull(ratio) else sizes.minByOrNull(ratio)) ?: sizes.first()
+    }
+
+    private companion object {
+        /** android.widget.StackView: children are 90 % of the view (PERSPECTIVE_SHIFT_FACTOR 0.1)… */
+        const val CARD_FRACTION = 0.9f
+        /** …inset by its 4 dp click-feedback frame. */
+        const val FRAME_DP = 4f
+        /** Extra room so rounding never makes a card smaller than the widget; the card itself stays exact. */
+        const val SLACK_DP = 12f
     }
 }
