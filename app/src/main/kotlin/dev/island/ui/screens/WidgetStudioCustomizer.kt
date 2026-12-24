@@ -1,5 +1,6 @@
 package dev.island.ui.screens
 
+import androidx.compose.foundation.selection.selectable
 import android.Manifest
 import android.appwidget.AppWidgetManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -103,7 +104,7 @@ private val ACCENT_OPTIONS: List<Pair<String, Long?>> = listOf(
     "Amber" to 0xFFFFB020L,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun WidgetCustomizerScreen(
     vm: AppViewModel,
@@ -130,15 +131,14 @@ fun WidgetCustomizerScreen(
     val canPin = remember { manager.isRequestPinAppWidgetSupported }
     val style = studio.configFor(kind, appWidgetId)
     val isFav = studio.isFavorite(kind)
-    var useLive by remember(kind) {
-        mutableStateOf(kind == WidgetKind.NOTHING_DAILY || kind.category == WidgetCategory.WEATHER)
-    }
+    // Live by default: what you customise is what the widget will show. "Sample" fills every field for comparison.
+    var useLive by remember(kind) { mutableStateOf(true) }
 
     val sampleSnap = remember { WidgetSnapshot.studioPreview() }
     if (kind == WidgetKind.SMART_STACK) {
         val pin = canPin && appWidgetId == null
         SmartStackScreen(
-            style, studio, liveSnap ?: sampleSnap, dark,
+            style, studio, WidgetSnapshot.preview(liveSnap), dark,
             onEdit = { next -> studioVm.updateStyle(kind, appWidgetId) { next } },
             onBack = onBack,
             action = if (pin) "Add to home" else "Done",
@@ -147,7 +147,7 @@ fun WidgetCustomizerScreen(
         )
         return
     }
-    val rawSnapshot = if (useLive && liveSnap != null) liveSnap!! else sampleSnap
+    val rawSnapshot = if (useLive && liveSnap != null) WidgetSnapshot.preview(liveSnap) else sampleSnap
     val dailyCfg = studio.nothingDaily.normalized()
     val snapshot = remember(rawSnapshot, dailyCfg, studio.dailyStepGoal, useLive) {
         if (useLive) {
@@ -190,13 +190,14 @@ fun WidgetCustomizerScreen(
             }
         },
     ) {
-        // Unified Hero Preview Stage Card
-        item {
+        // Preview stays pinned under the title while the options below scroll, so every change is visible.
+        stickyHeader(key = "preview") {
             val palette = remember(style, dark) { WidgetPalette.resolve(context, style, dark) }
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp)
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(top = 6.dp, bottom = 8.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainer)
                     .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), RoundedCornerShape(24.dp))
@@ -256,11 +257,11 @@ fun WidgetCustomizerScreen(
                             ) Color(0xFF28362E)
                             else MaterialTheme.colorScheme.background,
                         )
-                        .padding(vertical = 20.dp, horizontal = 10.dp),
+                        .padding(vertical = 14.dp, horizontal = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val maxW = 304f
-                    val displayScale = minOf(1f, maxW / style.sizePreset.widthDp)
+                    // Capped height so tall sizes (4x3, 4x4) still leave room for the options while pinned.
+                    val displayScale = minOf(1f, 304f / style.sizePreset.widthDp, 196f / style.sizePreset.heightDp)
                     val targetW = (style.sizePreset.widthDp * displayScale).dp
                     val targetH = (style.sizePreset.heightDp * displayScale).dp
                     AnimatedContent(
@@ -833,14 +834,14 @@ internal fun <T> ChipRow(
             val active = value == selected
             Box(
                 Modifier
-                    .height(34.dp)
+                    .height(38.dp)
                     .clip(RoundedCornerShape(50))
                     .background(if (active) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.surfaceContainerHigh)
                     .then(
                         if (!active) Modifier.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.85f), RoundedCornerShape(50))
                         else Modifier,
                     )
-                    .clickable(role = Role.Button) { onSelect(value) }
+                    .selectable(selected = active, role = Role.RadioButton) { onSelect(value) }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {

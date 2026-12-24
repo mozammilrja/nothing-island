@@ -102,6 +102,34 @@ data class WidgetSnapshot(
     }
 
     companion object {
+        /**
+         * Gallery preview data: the phone's live readings wherever they exist (battery, music, earbuds, steps,
+         * calendar, timers, system stats, weather), and [studioPreview] sample content only for what is absent,
+         * so nothing on screen contradicts the phone (e.g. a made-up battery level next to the real one).
+         */
+        fun preview(live: WidgetSnapshot?): WidgetSnapshot {
+            val sample = studioPreview(live?.is24Hour ?: false)
+            if (live == null) return sample
+            val fitnessReady = live.fitness.availability == FitnessProvider.Availability.READY
+            return live.copy(
+                worldTimeZones = live.worldTimeZones.ifEmpty { sample.worldTimeZones },
+                weather = if (live.weather is WeatherProvider.Status.Ready) live.weather else sample.weather,
+                bluetooth = if (live.bluetooth.connected) live.bluetooth else sample.bluetooth,
+                music = live.music ?: sample.music,
+                musicSessionId = if (live.music != null) live.musicSessionId else sample.musicSessionId,
+                musicPackage = if (live.music != null) live.musicPackage else sample.musicPackage,
+                timer = live.timer ?: sample.timer,
+                timerId = if (live.timer != null) live.timerId else sample.timerId,
+                timerEndAtElapsed = if (live.timer != null) live.timerEndAtElapsed else sample.timerEndAtElapsed,
+                countdown = live.countdown ?: sample.countdown,
+                countdowns = live.countdowns.ifEmpty { sample.countdowns },
+                calendarPermitted = live.calendarPermitted || sample.calendarPermitted,
+                calendarEvents = if (live.calendarPermitted && live.calendarEvents.isNotEmpty()) live.calendarEvents else sample.calendarEvents,
+                fitness = if (fitnessReady) live.fitness else sample.fitness,
+                fitnessRich = if (live.fitnessRich.available) live.fitnessRich else sample.fitnessRich,
+            )
+        }
+
         /** Representative sample snapshot strictly for Widget Studio previews & visual gallery tests (never used on live widgets). */
         fun studioPreview(is24Hour: Boolean = false): WidgetSnapshot {
             val now = System.currentTimeMillis()

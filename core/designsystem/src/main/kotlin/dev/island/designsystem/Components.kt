@@ -100,9 +100,10 @@ fun IslandScreen(
             )
         },
     ) { pad ->
+        // The list starts below the (opaque) top bar rather than under it, so pinned headers are never covered.
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 24.dp),
+            modifier = Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = pad.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             content = content,
         )

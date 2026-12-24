@@ -1,5 +1,6 @@
 package dev.island.ui.screens
 
+import androidx.compose.foundation.layout.aspectRatio
 import android.appwidget.AppWidgetManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -120,15 +121,13 @@ internal fun WidgetStudioContent(
     val manager = remember { AppWidgetManager.getInstance(context) }
     val canPin = remember { manager.isRequestPinAppWidgetSupported }
     val hub = remember(context) { WidgetRendererHub(context) }
-    val rawPreview = remember { WidgetSnapshot.studioPreview() }
-    val previewSnap = remember(rawPreview, studio.nothingDaily, studio.dailyStepGoal, live, studio.configs) {
-        rawPreview.copy(
+    // Live readings first; sample content only where the phone has nothing (no music playing, no earbuds...).
+    val previewSnap = remember(studio.nothingDaily, studio.dailyStepGoal, live, studio.configs) {
+        val base = WidgetSnapshot.preview(live)
+        base.copy(
             cardStyles = studio.configs,
-            weather = live?.weather ?: rawPreview.weather,
-            nothingWeather = live?.nothingWeather,
-            nowElapsedMs = live?.nowElapsedMs ?: rawPreview.nowElapsedMs,
             dailyConfig = studio.nothingDaily.normalized(),
-            fitness = rawPreview.fitness.copy(goal = studio.dailyStepGoal),
+            fitness = base.fitness.copy(goal = studio.dailyStepGoal),
         )
     }
 
@@ -159,6 +158,40 @@ internal fun WidgetStudioContent(
             )
         }
 
+        // Installed home screen widgets management
+        if (placed.isNotEmpty()) {
+            section("Installed on home screen (${placed.size})")
+            item {
+                RowCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        placed.forEach { pw ->
+                            val style = studio.configFor(pw.kind, pw.appWidgetId)
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("${pw.kind.title} #${pw.appWidgetId}", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "${style.collection.label} · ${pw.kind.variants[style.variantIndex]}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                StudioActionButton(
+                                    text = "Edit",
+                                    onClick = { onCustomize(pw.kind, pw.appWidgetId) },
+                                    primary = false,
+                                    height = 34.dp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Flagship Nothing Daily All-in-One Hero Card
         section("Flagship · Nothing Daily")
         item {
@@ -166,8 +199,7 @@ internal fun WidgetStudioContent(
             val dailyStyle = studio.configFor(dailyKind)
             val dailyCfg = studio.nothingDaily.normalized()
             val heroBitmap = remember(dailyStyle, dailyCfg, previewSnap, dark, live) {
-                val daily = live?.copy(dailyConfig = dailyCfg) ?: previewSnap
-                hub.draw(dailyKind, 344f, 256f, dailyStyle, daily, drawChronoTime = true, forceDark = dark).frame.bitmap
+                hub.draw(dailyKind, HERO_W, HERO_H, dailyStyle, previewSnap.copy(dailyConfig = dailyCfg), drawChronoTime = true, forceDark = dark).frame.bitmap
             }
             Column(
                 Modifier
@@ -196,14 +228,14 @@ internal fun WidgetStudioContent(
                             if (dailyCfg.theme == dev.island.model.NothingDailyTheme.TRANSPARENT) Color(0xFF28362E)
                             else MaterialTheme.colorScheme.background,
                         )
-                        .padding(12.dp),
+                        .padding(PREVIEW_PAD),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
                         heroBitmap.asImageBitmap(),
-                        contentDescription = "Nothing Daily flagship preview",
+                        contentDescription = "Nothing Daily preview",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxWidth().height(216.dp),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(HERO_W / HERO_H),
                     )
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -238,6 +270,18 @@ internal fun WidgetStudioContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     StudioActionButton("Edit stack", { onCustomize(stack, null) })
+                }
+            }
+        }
+        item {
+            RowCard(onClick = { onCustomize(WidgetKind.SMART_CONTEXT, null) }) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Smart Context", style = MaterialTheme.typography.titleMedium)
+                        Text("Changes with music, charging, calendar and timers", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    StudioActionButton("Configure", { onCustomize(WidgetKind.SMART_CONTEXT, null) })
                 }
             }
         }
@@ -302,7 +346,6 @@ internal fun WidgetStudioContent(
                         Box(
                             Modifier
                                 .fillMaxWidth()
-                                .height(92.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(
                                     if (col == WidgetCollection.TRANSPARENT) Color(0xFF28362E)
@@ -315,7 +358,7 @@ internal fun WidgetStudioContent(
                                 previewBitmap.asImageBitmap(),
                                 contentDescription = "${col.label} preview",
                                 contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxWidth().height(80.dp),
+                                modifier = Modifier.fillMaxWidth().aspectRatio(344f / 168f),
                             )
                         }
 
@@ -323,7 +366,8 @@ internal fun WidgetStudioContent(
                             col.tagline,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            minLines = 2,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
 
@@ -342,10 +386,12 @@ internal fun WidgetStudioContent(
             }
         }
 
+        // Gallery: search and filters sit directly above the cards they filter.
+        section("Gallery (${filtered.size})", "Previews use your phone's live data; sample content appears only where nothing is playing or connected.")
         // Search & filters
         item {
             Column(
-                modifier = Modifier.padding(top = 12.dp),
+                modifier = Modifier.padding(top = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 OutlinedTextField(
@@ -370,64 +416,20 @@ internal fun WidgetStudioContent(
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                // One chip row: "Favorites" is a filter like the categories, not a separate button.
+                val favKey: WidgetCategory? = null
                 ChipRow(
-                    items = WidgetCategory.entries.map { it to it.label },
-                    selected = selectedCategory,
-                    onSelect = { selectedCategory = it },
+                    items = listOf(favKey to "♥ Favorites") + WidgetCategory.entries.map { it to it.label },
+                    selected = if (favoritesOnly) favKey else selectedCategory,
+                    onSelect = { v ->
+                        if (v == null) { favoritesOnly = true; selectedCategory = WidgetCategory.ALL }
+                        else { favoritesOnly = false; selectedCategory = v }
+                    },
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StudioActionButton(
-                        text = if (favoritesOnly) "Favorites: ON" else "Favorites",
-                        onClick = { favoritesOnly = !favoritesOnly },
-                        primary = favoritesOnly,
-                        height = 36.dp,
-                    )
-                    StudioActionButton(
-                        text = "Smart Config",
-                        onClick = { onCustomize(WidgetKind.SMART_CONTEXT, null) },
-                        primary = false,
-                        height = 36.dp,
-                    )
-                }
             }
         }
 
-        // Installed home screen widgets management
-        if (placed.isNotEmpty()) {
-            section("Installed on home screen (${placed.size})")
-            item {
-                RowCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        placed.forEach { pw ->
-                            val style = studio.configFor(pw.kind, pw.appWidgetId)
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("${pw.kind.title} #${pw.appWidgetId}", style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        "${style.collection.label} · ${pw.kind.variants[style.variantIndex]}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                StudioActionButton(
-                                    text = "Edit",
-                                    onClick = { onCustomize(pw.kind, pw.appWidgetId) },
-                                    primary = false,
-                                    height = 34.dp,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
-        // Gallery cards grouped cleanly by category when showing All
-        section("Gallery (${filtered.size})")
         if (filtered.isEmpty()) {
             item {
                 RowCard {
@@ -458,7 +460,7 @@ internal fun WidgetStudioContent(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
                                     .clickable(role = Role.Button) { selectedCategory = cat }
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
                             )
                         }
                     }
@@ -511,6 +513,11 @@ internal fun WidgetStudioContent(
     }
 }
 
+private const val HERO_W = 344f
+private const val HERO_H = 256f
+/** Space between a widget preview and its tray edge, shared by every preview on this screen. */
+private val PREVIEW_PAD = 12.dp
+
 private fun showcaseKindFor(col: WidgetCollection): WidgetKind = when (col) {
     WidgetCollection.NOTHING_CLASSIC -> WidgetKind.CLOCK_DOT_MATRIX
     WidgetCollection.DOT_MATRIX -> WidgetKind.WEATHER_DOT_ICON
@@ -552,21 +559,24 @@ private fun WidgetGalleryCard(
                     .clip(RoundedCornerShape(20.dp))
                     .background(MaterialTheme.colorScheme.background)
                     .clickable(role = Role.Button) { onCustomize(kind, null) }
-                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                    .padding(PREVIEW_PAD),
                 contentAlignment = Alignment.Center,
             ) {
-                val scale = minOf(0.84f, 290f / kind.defaultSize.widthDp)
+                // Same proportions as on the home screen: 4-column widgets span the tray, 2-column ones half of it.
+                val size = kind.defaultSize
                 Image(
                     frame.bitmap.asImageBitmap(),
                     contentDescription = "${kind.title} widget preview",
-                    modifier = Modifier.size((kind.defaultSize.widthDp * scale).dp, (kind.defaultSize.heightDp * scale).dp),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth(if (size.cols <= 2) 0.5f else 1f).aspectRatio(size.widthDp / size.heightDp),
                 )
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(kind.title, style = MaterialTheme.typography.titleMedium)
+                        Text(kind.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false))
                         if (placedCount > 0) {
                             Text(" · $placedCount active", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
                         }
